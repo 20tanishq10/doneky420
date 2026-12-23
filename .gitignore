@@ -1,0 +1,6 @@
+node_modules/
+.env
+data/state*.json
+.DS_Store
+*.xlsx
+.claude/

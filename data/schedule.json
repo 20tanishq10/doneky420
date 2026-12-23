@@ -1,0 +1,1040 @@
+{
+ "sessions": [
+  {
+   "id": "group-dance-practice-d0-1",
+   "name": "Group Dance",
+   "kind": "practice",
+   "group": "Dance",
+   "day": 0,
+   "venues": [
+    "Stage (Football)"
+   ],
+   "start": 1798165800000,
+   "end": 1798191000000
+  },
+  {
+   "id": "band-practice-d0-1",
+   "name": "Band",
+   "kind": "practice",
+   "group": "Music",
+   "day": 0,
+   "venues": [
+    "Stage (Mind Tree)"
+   ],
+   "start": 1798169400000,
+   "end": 1798216200000,
+   "sub": "Soundcheck"
+  },
+  {
+   "id": "stage-play-practice-d0-1",
+   "name": "Stage Play",
+   "kind": "practice",
+   "group": "Theatre",
+   "day": 0,
+   "venues": [
+    "Auditorium"
+   ],
+   "start": 1798169400000,
+   "end": 1798212600000
+  },
+  {
+   "id": "cryptic-crossword-event-d0-1",
+   "name": "Cryptic Crossword",
+   "kind": "event",
+   "group": "Speaking & Literary",
+   "day": 0,
+   "venues": [
+    "A17 2A",
+    "A17 2B"
+   ],
+   "start": 1798173000000,
+   "end": 1798187400000
+  },
+  {
+   "id": "camera-registration-film-photo-informal-d0-1",
+   "name": "Camera Registration (Film & Photo)",
+   "kind": "informal",
+   "group": "Film & Photo",
+   "day": 0,
+   "venues": [
+    "A13 1A"
+   ],
+   "start": 1798176600000,
+   "end": 1798198200000
+  },
+  {
+   "id": "solo-singing-event-d0-1",
+   "name": "Solo Singing",
+   "kind": "event",
+   "group": "Music",
+   "day": 0,
+   "venues": [
+    "Hall A"
+   ],
+   "start": 1798176600000,
+   "end": 1798212600000
+  },
+  {
+   "id": "charcoal-art-event-d0-1",
+   "name": "Charcoal Art",
+   "kind": "event",
+   "group": "Digital & Fine Arts",
+   "day": 0,
+   "venues": [
+    "SAC Hall / Peepal"
+   ],
+   "start": 1798180200000,
+   "end": 1798201800000
+  },
+  {
+   "id": "street-play-practice-d0-1",
+   "name": "Street Play",
+   "kind": "practice",
+   "group": "Theatre",
+   "day": 0,
+   "venues": [
+    "Ganga-Yamuna Compound"
+   ],
+   "start": 1798180200000,
+   "end": 1798234200000
+  },
+  {
+   "id": "hindi-story-writing-event-d0-1",
+   "name": "Hindi Story Writing",
+   "kind": "event",
+   "group": "Speaking & Literary",
+   "day": 0,
+   "venues": [
+    "A17 1B"
+   ],
+   "start": 1798183800000,
+   "end": 1798198200000
+  },
+  {
+   "id": "scrabble-event-d0-1",
+   "name": "Scrabble",
+   "kind": "event",
+   "group": "Speaking & Literary",
+   "day": 0,
+   "venues": [
+    "A19 Conference Room"
+   ],
+   "start": 1798191000000,
+   "end": 1798230600000,
+   "check": "The organisers' sheet says 12 hours but shades 11."
+  },
+  {
+   "id": "3d-sculpting-battle-event-d0-1",
+   "name": "3D Sculpting Battle",
+   "kind": "event",
+   "group": "Digital & Fine Arts",
+   "day": 0,
+   "venues": [
+    "A11 1A",
+    "A11 1B"
+   ],
+   "start": 1798198200000,
+   "end": 1798219800000
+  },
+  {
+   "id": "group-dance-event-d0-1",
+   "name": "Group Dance",
+   "kind": "event",
+   "group": "Dance",
+   "day": 0,
+   "venues": [
+    "Stage (Football)"
+   ],
+   "start": 1798198200000,
+   "end": 1798223400000
+  },
+  {
+   "id": "mime-practice-d0-1",
+   "name": "Mime",
+   "kind": "practice",
+   "group": "Theatre",
+   "day": 0,
+   "venues": [
+    "Auditorium"
+   ],
+   "start": 1798216200000,
+   "end": 1798227000000,
+   "check": "The organisers' sheet says 4 hours but shades 3."
+  },
+  {
+   "id": "group-dance-practice-d1-1",
+   "name": "Group Dance",
+   "kind": "practice",
+   "group": "Dance",
+   "day": 1,
+   "venues": [
+    "Stage (Football)"
+   ],
+   "start": 1798252200000,
+   "end": 1798281000000
+  },
+  {
+   "id": "mono-act-event-d1-1",
+   "name": "Mono Act",
+   "kind": "event",
+   "group": "Theatre",
+   "day": 1,
+   "venues": [
+    "A13 1A"
+   ],
+   "start": 1798252200000,
+   "end": 1798302600000
+  },
+  {
+   "id": "mushaira-event-d1-1",
+   "name": "Mushaira",
+   "kind": "event",
+   "group": "Speaking & Literary",
+   "day": 1,
+   "venues": [
+    "A13 3A"
+   ],
+   "start": 1798252200000,
+   "end": 1798302600000,
+   "check": "The organisers' sheet says 8 hours but shades 14."
+  },
+  {
+   "id": "apd-event-d1-1",
+   "name": "APD",
+   "kind": "event",
+   "group": "Speaking & Literary",
+   "day": 1,
+   "venues": [
+    "A11 1B",
+    "A10-1A",
+    "A10-1B",
+    "A10-1C",
+    "A10-1D",
+    "A10-2A",
+    "A10-2B",
+    "A10-2C",
+    "A10-3A",
+    "A10-3B",
+    "A10-3C",
+    "A13-2A",
+    "A13-2B"
+   ],
+   "start": 1798255800000,
+   "end": 1798306200000
+  },
+  {
+   "id": "band-practice-d1-1",
+   "name": "Band",
+   "kind": "practice",
+   "group": "Music",
+   "day": 1,
+   "venues": [
+    "Stage (Mind Tree)"
+   ],
+   "start": 1798255800000,
+   "end": 1798270200000,
+   "sub": "Soundcheck"
+  },
+  {
+   "id": "general-quiz-event-d1-1",
+   "name": "General Quiz",
+   "kind": "event",
+   "group": "Quiz",
+   "day": 1,
+   "venues": [
+    "A18 1",
+    "A18 2"
+   ],
+   "start": 1798255800000,
+   "end": 1798277400000
+  },
+  {
+   "id": "live-sketching-event-d1-1",
+   "name": "Live Sketching",
+   "kind": "event",
+   "group": "Digital & Fine Arts",
+   "day": 1,
+   "venues": [
+    "SAC Hall / Peepal"
+   ],
+   "start": 1798255800000,
+   "end": 1798277400000
+  },
+  {
+   "id": "street-play-event-d1-1",
+   "name": "Street Play",
+   "kind": "event",
+   "group": "Theatre",
+   "day": 1,
+   "venues": [
+    "Ganga-Yamuna Compound"
+   ],
+   "start": 1798255800000,
+   "end": 1798295400000
+  },
+  {
+   "id": "design-marathon-event-d1-1",
+   "name": "Design Marathon",
+   "kind": "event",
+   "group": "Digital & Fine Arts",
+   "day": 1,
+   "venues": [
+    "A11 1A"
+   ],
+   "start": 1798259400000,
+   "end": 1798345800000
+  },
+  {
+   "id": "mixology-event-d1-1",
+   "name": "Mixology",
+   "kind": "event",
+   "group": "Culinary",
+   "day": 1,
+   "venues": [
+    "Alder"
+   ],
+   "start": 1798259400000,
+   "end": 1798266600000
+  },
+  {
+   "id": "mixology-event-d1-2",
+   "name": "Mixology",
+   "kind": "event",
+   "group": "Culinary",
+   "day": 1,
+   "venues": [
+    "Alder"
+   ],
+   "start": 1798270200000,
+   "end": 1798277400000
+  },
+  {
+   "id": "pair-on-stage-event-d1-1",
+   "name": "Pair on Stage",
+   "kind": "event",
+   "group": "Theatre",
+   "day": 1,
+   "venues": [
+    "Auditorium"
+   ],
+   "start": 1798270200000,
+   "end": 1798302600000
+  },
+  {
+   "id": "english-poetry-writing-event-d1-1",
+   "name": "English Poetry Writing",
+   "kind": "event",
+   "group": "Speaking & Literary",
+   "day": 1,
+   "venues": [
+    "A17 1B"
+   ],
+   "start": 1798277400000,
+   "end": 1798284600000
+  },
+  {
+   "id": "costume-design-event-d1-1",
+   "name": "Costume Design",
+   "kind": "event",
+   "group": "Digital & Fine Arts",
+   "day": 1,
+   "venues": [
+    "SAC Hall / Peepal"
+   ],
+   "start": 1798281000000,
+   "end": 1798302600000
+  },
+  {
+   "id": "mixology-event-d1-3",
+   "name": "Mixology",
+   "kind": "event",
+   "group": "Culinary",
+   "day": 1,
+   "venues": [
+    "Alder"
+   ],
+   "start": 1798281000000,
+   "end": 1798288200000
+  },
+  {
+   "id": "group-dance-event-d1-1",
+   "name": "Group Dance",
+   "kind": "event",
+   "group": "Dance",
+   "day": 1,
+   "venues": [
+    "Stage (Football)"
+   ],
+   "start": 1798284600000,
+   "end": 1798309800000
+  },
+  {
+   "id": "sports-quiz-event-d1-1",
+   "name": "Sports Quiz",
+   "kind": "event",
+   "group": "Quiz",
+   "day": 1,
+   "venues": [
+    "A18 1",
+    "A18 2"
+   ],
+   "start": 1798284600000,
+   "end": 1798306200000
+  },
+  {
+   "id": "english-story-writing-event-d1-1",
+   "name": "English Story Writing",
+   "kind": "event",
+   "group": "Speaking & Literary",
+   "day": 1,
+   "venues": [
+    "A17 1B"
+   ],
+   "start": 1798295400000,
+   "end": 1798309800000
+  },
+  {
+   "id": "mime-event-d1-1",
+   "name": "Mime",
+   "kind": "event",
+   "group": "Theatre",
+   "day": 1,
+   "venues": [
+    "Auditorium"
+   ],
+   "start": 1798306200000,
+   "end": 1798320600000
+  },
+  {
+   "id": "stage-play-event-d2-1",
+   "name": "Stage Play",
+   "kind": "event",
+   "group": "Theatre",
+   "day": 2,
+   "venues": [
+    "Auditorium"
+   ],
+   "start": 1798338600000,
+   "end": 1798389000000
+  },
+  {
+   "id": "apd-event-d2-1",
+   "name": "APD",
+   "kind": "event",
+   "group": "Speaking & Literary",
+   "day": 2,
+   "venues": [
+    "A11 1B",
+    "A10-1A",
+    "A10-1B",
+    "A10-1C",
+    "A10-1D",
+    "A10-2A",
+    "A10-2B",
+    "A10-2C",
+    "A10-3A",
+    "A10-3B",
+    "A10-3C",
+    "A13-2A",
+    "A13-2B"
+   ],
+   "start": 1798342200000,
+   "end": 1798392600000
+  },
+  {
+   "id": "english-poetry-slam-event-d2-1",
+   "name": "English Poetry Slam",
+   "kind": "event",
+   "group": "Speaking & Literary",
+   "day": 2,
+   "venues": [
+    "A13 3A"
+   ],
+   "start": 1798342200000,
+   "end": 1798371000000
+  },
+  {
+   "id": "sbt-quiz-event-d2-1",
+   "name": "SBT Quiz",
+   "kind": "event",
+   "group": "Quiz",
+   "day": 2,
+   "venues": [
+    "A18 1",
+    "A18 2"
+   ],
+   "start": 1798342200000,
+   "end": 1798363800000
+  },
+  {
+   "id": "stand-up-event-d2-1",
+   "name": "Stand-up",
+   "kind": "event",
+   "group": "Theatre",
+   "day": 2,
+   "venues": [
+    "A13 1A"
+   ],
+   "start": 1798342200000,
+   "end": 1798399800000
+  },
+  {
+   "id": "street-play-event-d2-1",
+   "name": "Street Play",
+   "kind": "event",
+   "group": "Theatre",
+   "day": 2,
+   "venues": [
+    "Ganga-Yamuna Compound"
+   ],
+   "start": 1798342200000,
+   "end": 1798381800000
+  },
+  {
+   "id": "fashion-show-practice-d2-1",
+   "name": "Fashion Show",
+   "kind": "practice",
+   "group": "Fashion",
+   "day": 2,
+   "venues": [
+    "Stage (Football)"
+   ],
+   "start": 1798345800000,
+   "end": 1798381800000
+  },
+  {
+   "id": "tag-team-event-d2-1",
+   "name": "Tag Team",
+   "kind": "event",
+   "group": "Culinary",
+   "day": 2,
+   "venues": [
+    "Alder"
+   ],
+   "start": 1798345800000,
+   "end": 1798353000000
+  },
+  {
+   "id": "band-event-d2-1",
+   "name": "Band",
+   "kind": "event",
+   "group": "Music",
+   "day": 2,
+   "venues": [
+    "Stage (Mind Tree)"
+   ],
+   "start": 1798349400000,
+   "end": 1798378200000
+  },
+  {
+   "id": "hindi-poetry-writing-event-d2-1",
+   "name": "Hindi Poetry Writing",
+   "kind": "event",
+   "group": "Speaking & Literary",
+   "day": 2,
+   "venues": [
+    "A17 1B"
+   ],
+   "start": 1798349400000,
+   "end": 1798356600000
+  },
+  {
+   "id": "just-duet-practice-d2-1",
+   "name": "Just Duet",
+   "kind": "practice",
+   "group": "Dance",
+   "day": 2,
+   "venues": [
+    "OAT"
+   ],
+   "start": 1798349400000,
+   "end": 1798385400000
+  },
+  {
+   "id": "canvas-painting-event-d2-1",
+   "name": "Canvas Painting",
+   "kind": "event",
+   "group": "Digital & Fine Arts",
+   "day": 2,
+   "venues": [
+    "SAC Hall / Peepal"
+   ],
+   "start": 1798353000000,
+   "end": 1798374600000
+  },
+  {
+   "id": "tag-team-event-d2-2",
+   "name": "Tag Team",
+   "kind": "event",
+   "group": "Culinary",
+   "day": 2,
+   "venues": [
+    "Alder"
+   ],
+   "start": 1798353000000,
+   "end": 1798360200000
+  },
+  {
+   "id": "tag-team-event-d2-3",
+   "name": "Tag Team",
+   "kind": "event",
+   "group": "Culinary",
+   "day": 2,
+   "venues": [
+    "Alder"
+   ],
+   "start": 1798360200000,
+   "end": 1798367400000
+  },
+  {
+   "id": "india-quiz-event-d2-1",
+   "name": "India Quiz",
+   "kind": "event",
+   "group": "Quiz",
+   "day": 2,
+   "venues": [
+    "A18 1",
+    "A18 2"
+   ],
+   "start": 1798367400000,
+   "end": 1798389000000
+  },
+  {
+   "id": "mime-event-d2-1",
+   "name": "Mime",
+   "kind": "event",
+   "group": "Theatre",
+   "day": 2,
+   "venues": [
+    "Auditorium"
+   ],
+   "start": 1798392600000,
+   "end": 1798407000000
+  },
+  {
+   "id": "stage-play-event-d3-1",
+   "name": "Stage Play",
+   "kind": "event",
+   "group": "Theatre",
+   "day": 3,
+   "venues": [
+    "Auditorium"
+   ],
+   "start": 1798425000000,
+   "end": 1798453800000
+  },
+  {
+   "id": "cook-off-event-d3-1",
+   "name": "Cook Off",
+   "kind": "event",
+   "group": "Culinary",
+   "day": 3,
+   "venues": [
+    "Alder"
+   ],
+   "start": 1798428600000,
+   "end": 1798439400000
+  },
+  {
+   "id": "jam-event-d3-1",
+   "name": "JAM",
+   "kind": "event",
+   "group": "Speaking & Literary",
+   "day": 3,
+   "venues": [
+    "A13 1A"
+   ],
+   "start": 1798428600000,
+   "end": 1798457400000
+  },
+  {
+   "id": "tlc-quiz-event-d3-1",
+   "name": "TLC Quiz",
+   "kind": "event",
+   "group": "Quiz",
+   "day": 3,
+   "venues": [
+    "A18 1",
+    "A18 2"
+   ],
+   "start": 1798428600000,
+   "end": 1798450200000
+  },
+  {
+   "id": "hindi-poetry-slam-event-d3-1",
+   "name": "Hindi Poetry Slam",
+   "kind": "event",
+   "group": "Speaking & Literary",
+   "day": 3,
+   "venues": [
+    "A13 3A"
+   ],
+   "start": 1798432200000,
+   "end": 1798461000000
+  },
+  {
+   "id": "improv-event-d3-1",
+   "name": "Improv",
+   "kind": "event",
+   "group": "Theatre",
+   "day": 3,
+   "venues": [
+    "A11 1A"
+   ],
+   "start": 1798432200000,
+   "end": 1798486200000,
+   "check": "The organisers' sheet says 16 hours but shades 15."
+  },
+  {
+   "id": "band-event-d3-1",
+   "name": "Band",
+   "kind": "event",
+   "group": "Music",
+   "day": 3,
+   "venues": [
+    "Stage (Mind Tree)"
+   ],
+   "start": 1798435800000,
+   "end": 1798464600000
+  },
+  {
+   "id": "cook-off-event-d3-2",
+   "name": "Cook Off",
+   "kind": "event",
+   "group": "Culinary",
+   "day": 3,
+   "venues": [
+    "Alder"
+   ],
+   "start": 1798443000000,
+   "end": 1798453800000
+  },
+  {
+   "id": "fashion-show-event-d3-1",
+   "name": "Fashion Show",
+   "kind": "event",
+   "group": "Fashion",
+   "day": 3,
+   "venues": [
+    "Stage (Football)"
+   ],
+   "start": 1798443000000,
+   "end": 1798475400000
+  },
+  {
+   "id": "filmmaking-screening-online-event-d3-1",
+   "name": "Filmmaking Screening (Online)",
+   "kind": "event",
+   "group": "Film & Photo",
+   "day": 3,
+   "venues": [
+    "A18 2"
+   ],
+   "start": 1798450200000,
+   "end": 1798475400000
+  },
+  {
+   "id": "just-duet-event-d3-1",
+   "name": "Just Duet",
+   "kind": "event",
+   "group": "Dance",
+   "day": 3,
+   "venues": [
+    "OAT"
+   ],
+   "start": 1798453800000,
+   "end": 1798486200000
+  },
+  {
+   "id": "mela-quiz-event-d3-1",
+   "name": "MELA Quiz",
+   "kind": "event",
+   "group": "Quiz",
+   "day": 3,
+   "venues": [
+    "A18 1",
+    "A17 2A"
+   ],
+   "start": 1798453800000,
+   "end": 1798475400000
+  },
+  {
+   "id": "cook-off-event-d3-3",
+   "name": "Cook Off",
+   "kind": "event",
+   "group": "Culinary",
+   "day": 3,
+   "venues": [
+    "Alder"
+   ],
+   "start": 1798457400000,
+   "end": 1798468200000
+  },
+  {
+   "id": "spic-macay-event-other-d3-1",
+   "name": "SPIC MACAY event",
+   "kind": "other",
+   "group": "General",
+   "day": 3,
+   "venues": [
+    "Auditorium"
+   ],
+   "start": 1798457400000,
+   "end": 1798475400000
+  },
+  {
+   "id": "stage-play-event-d3-2",
+   "name": "Stage Play",
+   "kind": "event",
+   "group": "Theatre",
+   "day": 3,
+   "venues": [
+    "Auditorium"
+   ],
+   "start": 1798479000000,
+   "end": 1798489800000
+  },
+  {
+   "id": "filmmaking-screening-offline-event-d4-1",
+   "name": "Filmmaking Screening (Offline)",
+   "kind": "event",
+   "group": "Film & Photo",
+   "day": 4,
+   "venues": [
+    "A18 2"
+   ],
+   "start": 1798511400000,
+   "end": 1798536600000
+  },
+  {
+   "id": "helm-quiz-event-d4-1",
+   "name": "HELM Quiz",
+   "kind": "event",
+   "group": "Quiz",
+   "day": 4,
+   "venues": [
+    "A18 1",
+    "A17 2A"
+   ],
+   "start": 1798511400000,
+   "end": 1798533000000
+  },
+  {
+   "id": "stage-play-event-d4-1",
+   "name": "Stage Play",
+   "kind": "event",
+   "group": "Theatre",
+   "day": 4,
+   "venues": [
+    "Auditorium"
+   ],
+   "start": 1798511400000,
+   "end": 1798540200000
+  },
+  {
+   "id": "classical-solo-event-d4-1",
+   "name": "Classical Solo",
+   "kind": "event",
+   "group": "Music",
+   "day": 4,
+   "venues": [
+    "Hall A"
+   ],
+   "start": 1798515000000,
+   "end": 1798554600000
+  },
+  {
+   "id": "jam-event-d4-1",
+   "name": "JAM",
+   "kind": "event",
+   "group": "Speaking & Literary",
+   "day": 4,
+   "venues": [
+    "A13 1A"
+   ],
+   "start": 1798515000000,
+   "end": 1798543800000
+  },
+  {
+   "id": "photoshop-battle-event-d4-1",
+   "name": "Photoshop Battle",
+   "kind": "event",
+   "group": "Digital & Fine Arts",
+   "day": 4,
+   "venues": [
+    "A11 1A",
+    "A11 1B"
+   ],
+   "start": 1798518600000,
+   "end": 1798540200000
+  },
+  {
+   "id": "street-battle-event-d4-1",
+   "name": "Street Battle",
+   "kind": "event",
+   "group": "Dance",
+   "day": 4,
+   "venues": [
+    "Ganga-Yamuna Compound"
+   ],
+   "start": 1798525800000,
+   "end": 1798543800000
+  },
+  {
+   "id": "closing-ceremony-ceremony-d4-1",
+   "name": "Closing Ceremony",
+   "kind": "ceremony",
+   "group": "General",
+   "day": 4,
+   "venues": [
+    "Auditorium"
+   ],
+   "start": 1798543800000,
+   "end": 1798551000000
+  },
+  {
+   "id": "pronite-ceremony-d4-1",
+   "name": "Pronite",
+   "kind": "ceremony",
+   "group": "General",
+   "day": 4,
+   "venues": [
+    "Stage (Football)"
+   ],
+   "start": 1798551000000,
+   "end": 1798565400000
+  }
+ ],
+ "deadlines": [
+  {
+   "event": "Group Dance",
+   "what": "Track submission",
+   "at": 1797532140000,
+   "kind": "due",
+   "eod": true,
+   "id": "group-dance-track-submission"
+  },
+  {
+   "event": "Just Duet",
+   "what": "Track submission",
+   "at": 1797618540000,
+   "kind": "due",
+   "eod": true,
+   "id": "just-duet-track-submission"
+  },
+  {
+   "event": "Stage Play",
+   "what": "Details and requirements",
+   "at": 1797791340000,
+   "kind": "due",
+   "eod": true,
+   "id": "stage-play-details-and-requirements"
+  },
+  {
+   "event": "Mono Act",
+   "what": "Requirements",
+   "at": 1797791340000,
+   "kind": "due",
+   "eod": true,
+   "id": "mono-act-requirements"
+  },
+  {
+   "event": "Fashion Show",
+   "what": "Track submission",
+   "at": 1798136940000,
+   "kind": "due",
+   "eod": true,
+   "id": "fashion-show-track-submission"
+  },
+  {
+   "event": "Photography Competition",
+   "what": "Submission",
+   "at": 1798136940000,
+   "kind": "due",
+   "eod": true,
+   "id": "photography-competition-submission"
+  },
+  {
+   "event": "Online Photostory",
+   "what": "Submission",
+   "at": 1798136940000,
+   "kind": "due",
+   "eod": true,
+   "id": "online-photostory-submission"
+  },
+  {
+   "event": "Online Short Filmmaking",
+   "what": "Submission",
+   "at": 1798201800000,
+   "kind": "due",
+   "id": "online-short-filmmaking-submission"
+  },
+  {
+   "event": "Street Photo",
+   "what": "Theme release",
+   "at": 1798201800000,
+   "kind": "release",
+   "id": "street-photo-theme-release"
+  },
+  {
+   "event": "51hr Short Film",
+   "what": "Theme release",
+   "at": 1798212600000,
+   "kind": "release",
+   "id": "51hr-short-film-theme-release"
+  },
+  {
+   "event": "Online Modelling",
+   "what": "Submission",
+   "at": 1798223340000,
+   "kind": "due",
+   "eod": true,
+   "id": "online-modelling-submission"
+  },
+  {
+   "event": "Design Marathon",
+   "what": "Problem statement release",
+   "at": 1798259400000,
+   "kind": "release",
+   "id": "design-marathon-problem-statement-release"
+  },
+  {
+   "event": "Design Marathon",
+   "what": "Submission",
+   "at": 1798345800000,
+   "kind": "due",
+   "id": "design-marathon-submission"
+  },
+  {
+   "event": "Street Photo",
+   "what": "Submission",
+   "at": 1798396140000,
+   "kind": "due",
+   "eod": true,
+   "id": "street-photo-submission"
+  },
+  {
+   "event": "3D Animation",
+   "what": "Submission",
+   "at": 1798396140000,
+   "kind": "due",
+   "eod": true,
+   "id": "3d-animation-submission"
+  },
+  {
+   "event": "51hr Short Film",
+   "what": "Submission",
+   "at": 1798396200000,
+   "kind": "due",
+   "id": "51hr-short-film-submission"
+  },
+  {
+   "event": "Online Graphic Design",
+   "what": "Submission",
+   "at": 1798482540000,
+   "kind": "due",
+   "eod": true,
+   "id": "online-graphic-design-submission"
+  }
+ ]
+}
