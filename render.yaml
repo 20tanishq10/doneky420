@@ -3,6 +3,7 @@ databases:
   - name: iicm-db
     plan: free
     region: singapore
+    ipAllowList: []  # no outside connections; the app reaches it privately
 services:
   - type: web
     name: iicm-schedule
