@@ -403,7 +403,6 @@ function drawSheet() {
     !s.slots.length && ['event', 'practice'].includes(s.kind) && s.status === 'on' ? h('p', { class: 'muted' }, 'Our time in this session is not set yet.') : null,
     others.length ? h('div', {}, h('h3', {}, 'Other sessions'), others.map((o) => h('button', { class: 'btn plain', style: { display: 'block', textAlign: 'left' }, onclick: () => show(o.id) }, `${o.kind === 'practice' ? 'Practice: ' : ''}${date(o.start)}, ${span(o.start, o.end)}${o.slots.length ? `. Us at ${clock(o.slots[0].start)}` : ''}`))) : null,
     dues.length ? h('div', {}, h('h3', {}, 'Deadlines'), dues.map((d) => h('p', {}, `${d.what}: ${date(d.at)}, ${d.eod ? 'end of day' : clock(d.at)}`))) : null,
-    me && ['event', 'practice'].includes(s.kind) ? h('button', { class: 'btn', onclick: async () => { const next = new Set(mine); next.has(s.name) ? next.delete(s.name) : next.add(s.name); try { await saveEvents(next); render(); drawSheet(); } catch (e) { toast(e.message); } } }, mine.has(s.name) ? 'Remove from my events' : 'Add to my events') : null,
     isAdmin() ? adminPanel(s) : null));
   seatToasts();
 }
