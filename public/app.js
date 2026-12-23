@@ -324,7 +324,7 @@ function drawAdmin() {
   return [
     h('section', {}, h('h2', {}, 'Up next'), next.length ? h('ul', { class: 'list' }, next.map((s) => h('li', { style: { padding: '12px var(--pad)' } },
       h('div', { class: 'event', style: { padding: 0, border: 0 } }, h('div', { class: 'head' }, h('span', { class: 'title' }, slotName(s)), h('strong', { class: s.totalDelay ? 'late' : '' }, dayOf(s.start) !== dayOf(t) ? `${date(s.start)}, ` : '', clock(s.start))), h('p', { class: 'small muted' }, s.venue, s.totalDelay ? ` · ${delayText(s.totalDelay)}` : '')), quick(s, h('button', { class: 'btn plain small', onclick: () => show(s.session.id) }, 'More')))))
-      : h('p', { class: 'empty' }, 'No times are set yet. To add one, open an event in Schedule and choose Add our slot. The next performances will then show here with one-tap delay buttons.')),
+      : h('p', { class: 'empty' }, 'Our times are not loaded yet. Once they are, the next performances will show here with one-tap delay buttons.')),
     drawRoster(),
   ];
 }
@@ -412,7 +412,7 @@ function slotControls(x) {
   return h('div', {}, quick(x), x.status === 'planned' ? h('div', { class: 'btns' }, h('div', { style: { width: '130px' } }, time), h('button', { class: 'btn', onclick: () => { if (time.value) setDelay(x, Math.round((timeInWindow(time.value, x.start - 12 * HOUR, x.start + 12 * HOUR) - x.planned) / MIN) - x.session.delay); } }, 'Move to this time')) : null,
     h('div', { class: 'btns' }, h('button', { class: 'btn', onclick: () => { editing = x.id; drawSheet(); } }, 'Edit slot'),
       ['cancelled', 'done'].includes(x.status) ? h('button', { class: 'btn', onclick: () => setStatus(x, 'planned') }, 'Back to waiting') : h('button', { class: 'btn danger', onclick: () => setStatus(x, 'cancelled') }, 'Cancel slot'),
-      h('button', { class: 'btn danger', onclick: () => confirm(`Remove our ${slotName(x)} slot at ${clock(x.start)}?`) && change('slot.delete', { id: x.id, rev: x.rev }) }, 'Remove')));
+      h('button', { class: 'btn danger', onclick: () => confirm(`Remove our ${slotName(x)} slot at ${clock(x.start)}? You cannot add it back from the app. To keep it but mark it off, use Cancel slot.`) && change('slot.delete', { id: x.id, rev: x.rev }) }, 'Remove')));
 }
 function adminPanel(s) {
   const act = (body, was) => change('session.update', { sessionId: s.id, rev: s.rev, ...body }, () => change('session.update', { sessionId: s.id, rev: live.sessions[s.id]?.rev ?? 0, ...was }));
@@ -420,7 +420,6 @@ function adminPanel(s) {
   const inIt = roster?.filter((p) => p.events.includes(s.name));
   return [
     inIt ? h('div', { class: 'admin' }, h('h3', {}, `Our people in ${s.name} (${inIt.length})`), h('p', { class: 'small' }, inIt.map((p) => p.name).join(', ') || 'Nobody has chosen this event.')) : null,
-    editing === 'new' ? h('div', { class: 'admin' }, h('h3', {}, 'Add our slot'), slotForm(s)) : h('button', { class: 'btn main', onclick: () => { editing = 'new'; drawSheet(); } }, s.slots.length ? 'Add another slot' : 'Add our slot'),
     h('div', { class: 'admin' }, h('h3', {}, 'Whole event running late'), h('p', { class: 'small muted' }, `This also moves our slot${s.slots.length > 1 ? 's' : ''} in it. Now: ${delayText(s.delay) || 'on time'}.`),
       h('div', { class: 'btns' }, [10, 15, 30, 60].map((n) => h('button', { class: 'btn', onclick: () => act({ delay: s.delay + n }, { delay: s.delay }) }, `+${n}`)), s.delay ? h('button', { class: 'btn', onclick: () => act({ delay: 0 }, { delay: s.delay }) }, 'Clear delay') : null)),
     h('div', { class: 'admin' }, h('label', { class: 'field' }, 'Note for everyone', note), h('div', { class: 'btns' }, h('button', { class: 'btn', onclick: () => act({ note: note.value }, { note: s.note }) }, 'Save note'),
@@ -428,19 +427,19 @@ function adminPanel(s) {
 }
 function slotForm(s, x) {
   const f = (label, el, wide) => h('label', { class: `field${wide ? ' wide' : ''}` }, label, el);
-  const i = { time: h('input', { type: 'time', required: true, value: x ? hhmm(x.planned) : '' }), length: h('input', { type: 'number', min: 1, max: 1440, inputmode: 'numeric', value: x?.length ?? '' }),
-    report: h('input', { type: 'number', min: 1, max: 600, inputmode: 'numeric', value: raw(x)?.report ?? '' }), label: h('input', { maxlength: 40, placeholder: 'Team A, Round 1', value: x?.label ?? '' }),
-    venue: h('input', { maxlength: 80, placeholder: s.venues.join(', '), value: raw(x)?.venue ?? '' }), note: h('input', { maxlength: 200, value: x?.note ?? '' }) };
+  const i = { time: h('input', { type: 'time', required: true, value: hhmm(x.planned) }), length: h('input', { type: 'number', min: 1, max: 1440, inputmode: 'numeric', value: x.length ?? '' }),
+    report: h('input', { type: 'number', min: 1, max: 600, inputmode: 'numeric', value: raw(x).report ?? '' }), label: h('input', { maxlength: 40, placeholder: 'Team A, Round 1', value: x.label ?? '' }),
+    venue: h('input', { maxlength: 80, placeholder: s.venues.join(', '), value: raw(x).venue ?? '' }), note: h('input', { maxlength: 200, value: x.note ?? '' }) };
   const err = h('p', { class: 'err' });
   return h('form', { onsubmit: async (e) => {
     e.preventDefault(); const start = timeInWindow(i.time.value, s.plannedStart, s.plannedEnd);
     if ((start < s.plannedStart || start >= s.plannedEnd) && !confirm(`${clock(start)} is outside this event's hours (${span(s.plannedStart, s.plannedEnd)}). Save anyway?`)) return;
-    try { const r = await post('/api/admin', { op: 'slot.save', id: x?.id, rev: x?.rev, sessionId: s.id, start, length: i.length.value, report: i.report.value, label: i.label.value, venue: i.venue.value, note: i.note.value }); editing = null; accept(r.state); drawSheet(); toast(r.message, { share: r.message }); }
+    try { const r = await post('/api/admin', { op: 'slot.save', id: x.id, rev: x.rev, sessionId: s.id, start, length: i.length.value, report: i.report.value, label: i.label.value, venue: i.venue.value, note: i.note.value }); editing = null; accept(r.state); drawSheet(); toast(r.message, { share: r.message }); }
     catch (ex) { err.textContent = ex.message; }
   } }, h('div', { class: 'grid2' }, f('Planned start', i.time), f('Length in minutes (optional)', i.length), f('Report how many minutes before (optional)', i.report), f('Team or round (optional)', i.label), f('Room, if different (optional)', i.venue, true), f('Note (optional)', i.note, true)), err,
     h('div', { class: 'btns' }, h('button', { class: 'btn main' }, 'Save slot'), h('button', { type: 'button', class: 'btn', onclick: () => { editing = null; drawSheet(); } }, 'Back')));
 }
-const raw = (x) => x && live.slots[x.id];
+const raw = (x) => live.slots[x.id];
 function signIn() {
   openId = null;
   const name = h('input', { required: true, maxlength: 40, autocomplete: 'name' }), code = h('input', { type: 'password', required: true, autocomplete: 'current-password' }), err = h('p', { class: 'err', role: 'alert' });
