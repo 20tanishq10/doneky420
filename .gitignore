@@ -4,3 +4,4 @@ data/state*.json
 .DS_Store
 *.xlsx
 .claude/
+data/participants*.json

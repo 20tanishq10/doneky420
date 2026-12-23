@@ -1,4 +1,4 @@
-import { MIN, HOUR, clock, date, weekday, hhmm, dayOf, duration, combine, phase, isOver, upcoming, clashes, slotsFor, timeInWindow, parseRoster } from './logic.js';
+import { MIN, HOUR, clock, date, weekday, hhmm, dayOf, duration, combine, phase, isOver, upcoming, clashes, slotsFor, timeInWindow } from './logic.js';
 
 const $ = (id) => document.getElementById(id);
 const main = $('main'), sheet = $('sheet'), toasts = $('toasts');
@@ -26,11 +26,15 @@ const keep = {
 
 // ---------- state ----------
 let schedule, live, view, offset = 0, online = false, lastSync = 0;
-let mine = new Set(keep.read('mine', [])), me = keep.read('me', null), admin = keep.read('admin', null);
-let tab = 'now', scope = mine.size ? 'mine' : 'all', openId = null, editing = null;
+let mine = new Set(), me = null, admin = keep.read('admin', null);
+/** Admins are participants marked as admin, or anyone who signed in with the passcode. */
+const isAdmin = () => !!(admin || me?.admin);
+const adminName = () => (me?.admin ? me.name : admin?.name);
+let signedOut = false, picks = null, pickQuery = '';
+let tab = 'now', scope = 'all', openId = null, editing = null;
 const filter = { day: null, q: '', mine: false, practice: true };
 const drafts = {};
-let roster = null, rosterText = '', rosterNote = '', people = [], personQuery = '', askedAt = '';
+let roster = null, rosterNote = '', rosterQuery = '', askedAt = '';
 
 // On this computer only, ?now=2026-12-26T17:00 shows the app as it will look at that time (IST).
 const pretend = ['localhost', '127.0.0.1'].includes(location.hostname) ? new URLSearchParams(location.search).get('now') : null;
@@ -41,13 +45,22 @@ const names = () => [...new Set([...schedule.sessions.filter((s) => s.kind === '
 const mySlots = () => slotsFor(view.slots, mine);
 const myClashes = () => clashes(mySlots());
 
+function setMe(person) {
+  const first = !me && person;
+  me = person; mine = new Set(person?.events ?? []);
+  if (first || !mine.size) scope = mine.size ? 'mine' : 'all';
+  // Nobody reaches the rest of the app until they have checked their events once.
+  if (person && !person.confirmed) picks ??= new Set(person.events);
+}
 function accept(state) {
-  if (live && state.version < live.version) return;
+  if (live && state.now < live.now) return; // an older reply that arrived late
+  // Live pushes carry the timings only; who you are comes with a full load.
+  if ('me' in state) setMe(state.me); else state.me = me;
   const before = live?.version ?? null, lastSeen = keep.read('seen', 0);
   if (state.now) offset = state.now - Date.now();
   live = state; view = combine(schedule, live); lastSync = Date.now();
   keep.write('state', state);
-  const news = live.log.filter((l) => l.at > lastSeen && l.by !== admin?.name);
+  const news = live.log.filter((l) => l.at > lastSeen && l.by !== adminName());
   keep.write('seen', Math.max(lastSeen, state.now ?? 0));
   // A first visit has nothing to compare with, so it shows no alerts.
   if (lastSeen && before !== state.version) announce(news);
@@ -70,7 +83,12 @@ function connect() {
   source.onerror = () => { online = false; drawLink(); };
 }
 async function refresh() {
-  try { const r = await fetch('/api/state', { cache: 'no-store' }); if (!r.ok) throw 0; online = true; accept(await r.json()); }
+  try {
+    const r = await fetch('/api/state', { cache: 'no-store', headers: admin ? { authorization: `Bearer ${admin.token}` } : {} });
+    if (r.status === 401) return showSignIn();
+    if (!r.ok) throw 0;
+    signedOut = false; online = true; accept(await r.json());
+  }
   catch { online = false; }
   drawLink();
   if (source?.readyState === 2) connect();
@@ -86,7 +104,8 @@ async function post(path, body) {
   const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json', ...(admin && { authorization: `Bearer ${admin.token}` }) }, body: JSON.stringify(body) })
     .catch(() => { throw new Error('No connection, so nothing was changed. Try again.'); });
   const data = await r.json().catch(() => ({}));
-  if (r.status === 401 && path !== '/api/login') { admin = null; keep.write('admin', null); render(); drawSheet(); }
+  if (r.status === 401 && path === '/api/me/events') showSignIn();
+  if (r.status === 401 && path === '/api/admin') { if (!admin) refresh(); admin = null; keep.write('admin', null); render(); drawSheet(); }
   if (r.status === 409) await refresh();
   if (!r.ok) throw new Error(data.error ?? 'That did not work. Nothing was changed.');
   return data;
@@ -166,9 +185,9 @@ function drawNow() {
   if (soon.length && !open.length) out.push(h('section', {}, h('h2', {}, 'Next events to open'), sessionList(soon, (s) => dayOf(s.start) === dayOf(t) ? clock(s.start) : `${date(s.start)}, ${clock(s.start)}`)));
   if (live.log.length) out.push(h('section', {}, h('h2', {}, 'Latest changes'), h('ul', { class: 'list' }, live.log.slice(0, 12).map((l) => h('li', {},
     h('button', { class: 'row', onclick: () => show(l.sessionId) }, h('span', { class: 'time muted small' }, dayOf(l.at) === dayOf(Date.now()) ? clock(l.at) : date(l.at)), h('span', { style: { gridColumn: '2 / -1' } }, l.text)))))));
-  out.push(h('section', {}, admin
-    ? h('p', { class: 'small muted' }, `Signed in as admin: ${admin.name}. `, h('button', { class: 'btn plain', onclick: () => { admin = null; roster = null; keep.write('admin', null); if (tab === 'admin') tab = 'now'; render(); } }, 'Sign out'))
-    : h('button', { class: 'btn plain small', onclick: signIn }, 'Admin sign in')));
+  out.push(h('section', { class: 'account' }, me ? h('p', { class: 'small muted' }, `Signed in as ${me.name}. `, h('button', { class: 'btn plain', onclick: signOut }, 'Sign out')) : null,
+    me?.admin && !admin ? null : admin ? h('p', { class: 'small muted' }, `Passcode admin: ${admin.name}. `, h('button', { class: 'btn plain', onclick: () => { admin = null; roster = null; keep.write('admin', null); if (tab === 'admin' && !isAdmin()) tab = 'now'; me ? render() : signOut(); } }, 'Leave admin'))
+      : null));
   return out;
 }
 const sessionList = (list, right) => h('ul', { class: 'list' }, list.map((s) => h('li', {}, h('button', { class: 'row', style: { gridTemplateColumns: '1fr auto' }, onclick: () => show(s.id) },
@@ -213,7 +232,7 @@ function drawSchedule() {
       h('label', { class: 'check' }, h('input', { id: 'f-mine', type: 'checkbox', checked: filter.mine, onchange: (e) => { filter.mine = e.target.checked; render(); } }), 'Only my events'),
       h('label', { class: 'check' }, h('input', { id: 'f-prac', type: 'checkbox', checked: filter.practice, onchange: (e) => { filter.practice = e.target.checked; render(); } }), 'Show practices')),
     h('p', { class: 'key' }, h('span', {}, 'Event'), h('span', { class: 'k-prac' }, 'Practice'), h('span', { class: 'k-us' }, 'Our slot'), t > from && t < to ? h('span', { class: 'k-now' }, 'Now') : null),
-    list.length ? h('div', {}, list.map((s) => eventRow(s, at, t, from, to))) : h('p', { class: 'empty' }, filter.mine && !mine.size ? 'You have not picked any events yet. Choose them under My events.' : 'No events match. Clear the search or filters to see the full day.'),
+    list.length ? h('div', {}, list.map((s) => eventRow(s, at, t, from, to))) : h('p', { class: 'empty' }, filter.mine && !mine.size ? 'You have not chosen any events yet. Choose them under My events.' : 'No events match. Clear the search or filters to see the full day.'),
   ];
 }
 function ourSlotLabel(s) {
@@ -237,29 +256,79 @@ function clashNote({ a, b, gap, kind }) {
   return h('div', { class: `warn ${kind}` }, h('strong', {}, kind === 'clash' ? 'Clash: ' : `Only ${gap} min between: `), `${slotName(a)} and ${slotName(b)}`,
     h('p', { class: 'small' }, `${date(a.start)}. ${slotName(a)} ${span(a.start, a.end)} at ${a.venue}; ${slotName(b)} ${b.report ? `reporting ${clock(b.report)}, ` : ''}starts ${clock(b.start)} at ${b.venue}.`));
 }
-const saveMine = () => { keep.write('mine', [...mine]); if (!mine.size) scope = 'all'; render(); };
-let searchTimer;
-function drawMine() {
-  const out = [];
-  const list = mySlots(), found = myClashes();
-  if (mine.size) {
-    out.push(h('section', {}, h('h2', {}, me ? `${me}'s performances` : 'My performances'), found.map(clashNote),
-      list.length ? [...Map.groupBy(list, (s) => dayOf(s.start))].map(([, l]) => [h('h3', { style: { margin: '14px 0 6px' } }, `${weekday(l[0].start)}, ${date(l[0].start)}`), h('ul', { class: 'list' }, l.map(slotRow))])
-        : h('p', { class: 'empty' }, 'No times are set for your events yet. They will show here, with a warning if any two overlap.')));
-    const waiting = [...mine].filter((n) => !view.slots.some((s) => s.session.name === n && s.session.kind === 'event') && view.sessions.some((s) => s.name === n && s.kind === 'event' && s.status === 'on'));
-    if (waiting.length && list.length) out.push(h('section', {}, h('p', { class: 'muted' }, `Still waiting for our time: ${waiting.join(', ')}.`)));
-  }
-  if (live.hasRoster) out.push(h('section', {}, h('h2', {}, 'Find your name'), h('input', { id: 'person', type: 'search', placeholder: 'Type at least 3 letters', 'aria-label': 'Find your name', autocomplete: 'off', value: personQuery, oninput: (e) => {
-      personQuery = e.target.value; clearTimeout(searchTimer);
-      searchTimer = setTimeout(async () => { people = personQuery.trim().length < 3 ? [] : await fetch(`/api/people?q=${encodeURIComponent(personQuery)}`).then((r) => r.json()).catch(() => []); render(); }, 250);
-    } }), h('div', { class: 'chips' }, people.map((p) => h('button', { class: 'btn', onclick: () => { me = p.name; keep.write('me', me); mine = new Set(p.events); scope = 'mine'; people = []; personQuery = ''; saveMine(); scrollTo(0, 0); } }, p.name)))));
+function eventGroups() {
   const groups = new Map();
   for (const s of schedule.sessions) if (['event', 'practice'].includes(s.kind) && !/Screening/.test(s.name)) (groups.get(s.group) ?? groups.set(s.group, new Set()).get(s.group)).add(s.name);
   const placed = new Set([...groups.values()].flatMap((g) => [...g]));
-  groups.set('Online submissions', new Set(schedule.deadlines.map((d) => d.event).filter((n) => !placed.has(n))));
-  out.push(h('section', {}, h('h2', {}, 'Pick your events'), h('p', { class: 'muted', style: { marginBottom: '14px' } }, 'Saved on this phone. You get clash warnings and change alerts for these only.'),
-    [...groups].map(([g, set]) => [h('h3', {}, g), h('div', { class: 'chips' }, [...set].map((n) => toggle(n, mine.has(n), () => { mine.has(n) ? mine.delete(n) : mine.add(n); if (mine.size === 1) scope = 'mine'; me = null; keep.write('me', null); saveMine(); })))])));
+  groups.set('Online and submission events', new Set(schedule.deadlines.map((d) => d.event).filter((n) => !placed.has(n))));
+  return groups;
+}
+function whenText(name) {
+  const days = [...new Set(schedule.sessions.filter((s) => s.name === name && s.kind === 'event').map((s) => `${25 + s.day}`))];
+  if (days.length) return `${days.join(', ')} Dec`;
+  const due = schedule.deadlines.filter((d) => d.event === name && d.kind === 'due').at(-1);
+  return due ? `Due ${date(due.at)}` : '';
+}
+/** Saves the person's events to their account, then shows the result everywhere. */
+async function saveEvents(events) {
+  const person = await post('/api/me/events', { events: [...events] });
+  setMe(person); live.me = person; keep.write('state', live);
+  scope = mine.size ? 'mine' : 'all';
+}
+let savingPicks = false;
+function drawPicker() {
+  const q = pickQuery.trim().toLowerCase(), first = !me.confirmed;
+  const groups = [...eventGroups()].map(([g, set]) => [g, [...set].filter((n) => !q || `${n} ${g}`.toLowerCase().includes(q))]).filter(([, l]) => l.length);
+  const save = async () => {
+    savingPicks = true; render();
+    try { await saveEvents(picks); picks = null; pickQuery = ''; tab = 'mine'; toast(mine.size ? `Saved. You are in ${mine.size} ${mine.size === 1 ? 'event' : 'events'}.` : 'Saved. You have no events.'); scrollTo(0, 0); }
+    catch (e) { toast(e.message); }
+    savingPicks = false; render();
+  };
+  return [h('section', {}, h('h1', {}, first ? `Hi ${me.name.split(' ')[0]}, which events are you in?` : 'Change my events'),
+      h('p', { class: 'muted', style: { margin: '6px 0 14px', maxWidth: '52ch' } }, first && me.events.length ? 'We ticked the ones on the contingent list. Tick any that are missing, untick any that are wrong, then save.' : 'Tick every event you are taking part in, then save. You can change this later.'),
+      h('input', { id: 'pick-search', type: 'search', placeholder: 'Search events', 'aria-label': 'Search events', value: pickQuery, oninput: (e) => { pickQuery = e.target.value; render(); } })),
+    groups.length ? groups.map(([g, list]) => h('section', {}, h('h2', {}, g), h('ul', { class: 'list picks-list' }, list.map((n) => h('li', {}, h('label', { class: 'pick' },
+      h('input', { id: `pick-${n}`, type: 'checkbox', checked: picks.has(n), onchange: (e) => { e.target.checked ? picks.add(n) : picks.delete(n); render(); } }), h('span', {}, n), h('span', { class: 'small muted' }, whenText(n)))))))) : h('p', { class: 'empty' }, 'No event has that name.'),
+    h('div', { class: 'savebar' }, h('p', {}, h('strong', {}, picks.size ? `${picks.size} selected` : 'None selected'), picks.size ? h('span', { class: 'small muted' }, [...picks].join(', ')) : h('span', { class: 'small muted' }, 'Fine if you are not performing')),
+      first ? null : h('button', { class: 'btn', onclick: () => { picks = null; pickQuery = ''; render(); scrollTo(0, 0); } }, 'Cancel'), h('button', { class: 'btn main', disabled: savingPicks, onclick: save }, savingPicks ? 'Saving…' : 'Save'))];
+}
+function drawMine() {
+  if (!me) return [h('section', {}, h('p', { class: 'muted', style: { marginBottom: '16px' } }, 'You are signed in as admin only. Sign in as a participant to choose your own events.'), signInForm())];
+  const list = mySlots(), found = myClashes(), out = [];
+  const change = h('button', { class: 'btn', onclick: () => { picks = new Set(mine); render(); scrollTo(0, 0); } }, mine.size ? 'Change my events' : 'Choose my events');
+  if (!mine.size) return [h('section', {}, h('h2', {}, 'You have no events'), h('p', { class: 'empty' }, 'Choose the events you are in to see your times and clash warnings here.'), change)];
+  out.push(h('section', {}, h('h2', {}, 'My events'), h('p', { style: { marginBottom: '12px' } }, [...mine].join(', ')), change));
+  out.push(h('section', {}, h('h2', {}, 'My performances'), found.map(clashNote),
+    list.length ? [...Map.groupBy(list, (s) => dayOf(s.start))].map(([, l]) => [h('h3', { style: { margin: '14px 0 6px' } }, `${weekday(l[0].start)}, ${date(l[0].start)}`), h('ul', { class: 'list' }, l.map(slotRow))])
+      : h('p', { class: 'empty' }, 'No times are set for your events yet. They will show here, with a warning if any two overlap.')));
+  const waiting = [...mine].filter((n) => !view.slots.some((s) => s.session.name === n && s.session.kind === 'event') && view.sessions.some((s) => s.name === n && s.kind === 'event' && s.status === 'on'));
+  if (waiting.length && list.length) out.push(h('section', {}, h('p', { class: 'muted' }, `Still waiting for our time: ${waiting.join(', ')}.`)));
   return out;
+}
+
+// ---------- sign-in ----------
+function signInForm() {
+  const id = h('input', { id: 'enrollment', name: 'enrollment', required: true, inputmode: 'numeric', autocomplete: 'username', maxlength: 12 });
+  const phone = h('input', { id: 'phone', name: 'phone', type: 'tel', required: true, autocomplete: 'tel-national', maxlength: 16 });
+  const err = h('p', { class: 'err', role: 'alert' }), go = h('button', { class: 'btn main' }, 'Sign in');
+  return h('form', { class: 'signin', onsubmit: async (e) => {
+    e.preventDefault(); err.textContent = ''; go.disabled = true;
+    try { await post('/api/signin', { enrollment: id.value, phone: phone.value }); id.blur(); phone.blur(); await start(); scrollTo(0, 0); }
+    catch (ex) { err.textContent = ex.message; go.disabled = false; }
+  } }, h('label', { class: 'field' }, 'Enrollment number', id), h('label', { class: 'field' }, 'Phone number', phone), err, go);
+}
+function showSignIn() {
+  if (signedOut) return;
+  signedOut = true; source?.close(); source = null; me = null; mine = new Set(); picks = null; live = null; view = null;
+  keep.write('state', null); if (sheet.open) sheet.close();
+  $('tabs').replaceChildren(); $('link-state').textContent = '';
+  main.replaceChildren(h('section', { class: 'door' }, h('h1', {}, 'Sign in to see the schedule'), h('p', { class: 'muted' }, 'Use the enrollment number and phone number you gave for the contingent list.'), signInForm(),
+    h('p', { style: { marginTop: '28px' } }, h('button', { class: 'btn plain small', onclick: signIn }, 'Use admin passcode'))));
+}
+async function signOut() {
+  try { await post('/api/signout', {}); } catch (e) { return toast(e.message); }
+  if (admin) { me = null; await refresh(); } else showSignIn();
 }
 
 // ---------- Deadlines ----------
@@ -306,34 +375,50 @@ const setDelay = (s, delay) => { const was = s.delay ?? 0; return change('slot.d
 const setStatus = (s, status) => { const was = s.status; return change('slot.status', { id: s.id, rev: s.rev, status }, was === 'planned' ? () => change('slot.status', { id: s.id, rev: latest(s.id)?.rev, status: was }) : null); };
 
 function drawRoster() {
-  if (!roster) { loadRoster(); return h('section', {}, h('h2', {}, 'Contingent'), h('p', { class: 'muted' }, 'Loading the list…')); }
+  if (!roster) { loadRoster(); return h('section', {}, h('h2', {}, 'Participants'), h('p', { class: 'muted' }, 'Loading the list…')); }
   const pairs = new Map();
   for (const p of roster) for (const c of clashes(slotsFor(view.slots, p.events))) { const k = `${c.a.id}|${c.b.id}`; (pairs.get(k) ?? pairs.set(k, { ...c, who: [] }).get(k)).who.push(p.name); }
   const sorted = [...pairs.values()].sort((a, b) => (a.kind === 'tight') - (b.kind === 'tight') || a.a.start - b.a.start);
   let busy = null;
   if (askedAt) { const t = Date.parse(askedAt + ':00+05:30'); busy = roster.map((p) => [p.name, slotsFor(view.slots, p.events).find((s) => s.status !== 'cancelled' && (s.report ?? s.start) <= t && s.end > t)]).filter(([, s]) => s); }
-  return h('section', {}, h('h2', {}, 'Contingent'),
-    roster.length ? [h('p', { class: 'muted' }, `${roster.length} people on the list. Only admins see the full list; others can search for a name.`),
+  const q = rosterQuery.trim().toLowerCase(), done = roster.filter((p) => p.confirmed).length;
+  const hits = q.length < 2 ? [] : roster.filter((p) => `${p.name} ${p.id} ${p.events.join(' ')}`.toLowerCase().includes(q));
+  const file = h('input', { type: 'file', id: 'people-file', accept: '.json,application/json', onchange: importPeople });
+  const add = { name: h('input', { required: true, maxlength: 80 }), id: h('input', { required: true, inputmode: 'numeric', pattern: '[0-9]{8}', title: '8 digits', maxlength: 8 }), phone: h('input', { type: 'tel', required: true, maxlength: 16 }) };
+  return h('section', {}, h('h2', {}, 'Participants'),
+    roster.length ? [h('p', {}, `${done} of ${roster.length} people have signed in and confirmed their events.`), h('p', { class: 'muted' }, roster.some((p) => p.admin) ? `Admins: ${roster.filter((p) => p.admin).map((p) => p.name).join(', ')}.` : 'No participant is an admin yet. Find a person below and choose Make admin.'),
       h('h3', { style: { marginTop: '16px' } }, sorted.length ? `People in two places (${sorted.length})` : 'No clashes between the times set so far'),
       sorted.map((c) => [clashNote(c), h('p', { class: 'small' }, `${c.who.length} ${c.who.length === 1 ? 'person' : 'people'}: ${c.who.join(', ')}`)]),
       h('label', { class: 'field', style: { marginTop: '16px' } }, 'Who is performing at', h('input', { id: 'asked', type: 'datetime-local', min: '2026-12-25T00:00', max: '2026-12-30T04:00', value: askedAt, onchange: (e) => { askedAt = e.target.value; render(); } })),
-      busy && h('p', { style: { marginTop: '8px' } }, busy.length ? `${busy.map(([n, s]) => `${n} (${s.session.name})`).join(', ')}. Nobody else has a slot then.` : `Nobody has a slot then. All ${roster.length} are free.`)] : null,
-    h('label', { class: 'field', style: { marginTop: '16px' } }, roster.length ? 'Replace the list' : 'Paste the participant list', h('textarea', { id: 'roster', placeholder: 'Asha Rao, Band, Solo Singing\nVikram Shah, Group Dance, Just Duet', value: rosterText, oninput: (e) => { rosterText = e.target.value; } })),
-    h('p', { class: 'small muted', style: { marginTop: '6px' } }, 'One person per line: name, then their events. Copying straight from Google Sheets works too.'),
-    h('p', { class: 'err' }, rosterNote),
-    h('div', { class: 'btns' }, h('button', { class: 'btn main', onclick: async () => {
-      const { people: list, unknown } = parseRoster(rosterText, names());
-      if (!list.length) { rosterNote = 'No people found. Put a name, then at least one event, on each line.'; return render(); }
-      if (roster.length && !confirm(`Replace the current list of ${roster.length} people with these ${list.length}?`)) return;
-      if (await change('roster.replace', { people: list })) { roster = list; rosterText = ''; rosterNote = unknown.length ? `Saved ${list.length} people, but these event names were not recognised and were left out: ${unknown.join(', ')}.` : ''; toast(`Saved ${list.length} people.`); render(); }
-    } }, 'Save list')));
+      busy && h('p', { style: { marginTop: '8px' } }, busy.length ? `${busy.map(([n, s]) => `${n} (${s.session.name})`).join(', ')}. Nobody else has a slot then.` : `Nobody has a slot then. All ${roster.length} are free.`),
+      h('label', { class: 'field', style: { marginTop: '16px' } }, 'Find a person or event', h('input', { id: 'roster-q', type: 'search', value: rosterQuery, oninput: (e) => { rosterQuery = e.target.value; render(); } })),
+      q.length < 2 ? null : hits.length ? h('ul', { class: 'list', style: { marginTop: '10px' } }, hits.slice(0, 60).map((p) => h('li', {}, h('div', { class: 'row', style: { gridTemplateColumns: '1fr auto' } }, h('span', { class: 'what' }, p.name), p.id === me?.id ? h('span', { class: 'small muted' }, 'You') : h('span', { class: 'rowbtns' }, h('button', { class: 'btn plain small', onclick: () => setAdmin(p, !p.admin) }, p.admin ? 'Remove admin' : 'Make admin'), h('button', { class: 'btn plain small danger', onclick: () => removePerson(p) }, 'Remove')),
+        h('span', { class: 'small muted', style: { gridColumn: '1 / -1' } }, `${p.admin ? 'Admin · ' : ''}${p.id} · ${p.events.join(', ') || 'No events'} · ${p.confirmed ? 'Confirmed' : 'Not confirmed yet'}`))))) : h('p', { class: 'empty' }, 'Nobody matches.')] : h('p', { class: 'muted' }, 'Nobody can sign in until the participant list is uploaded.'),
+    h('div', { class: 'admin', style: { marginTop: '20px' } }, h('h3', {}, 'Add one person, or fix a phone number'), h('form', { onsubmit: async (e) => { e.preventDefault(); if (await change('person.save', { name: add.name.value, id: add.id.value, phone: add.phone.value })) { document.activeElement?.blur(); toast(`Saved. ${add.name.value} can sign in now.`); roster = null; render(); } } },
+      h('div', { class: 'grid2' }, h('label', { class: 'field wide' }, 'Name', add.name), h('label', { class: 'field' }, 'Enrollment number', add.id), h('label', { class: 'field' }, 'Phone number', add.phone)), h('div', { class: 'btns' }, h('button', { class: 'btn main' }, 'Save person')))),
+    h('div', { class: 'admin', style: { marginTop: '20px' } }, h('label', { class: 'field' }, 'Upload the participant list (participants.json)', file), h('p', { class: 'small muted', style: { marginTop: '6px' } }, 'Adds new people and updates existing ones. Events people have already confirmed are kept.'), h('p', { role: 'status' }, rosterNote)));
+}
+async function importPeople(e) {
+  let list; try { list = JSON.parse(await e.target.files[0].text()); } catch { rosterNote = 'That file could not be read.'; e.target.blur(); return render(); }
+  e.target.blur();
+  const r = await change('people.import', { people: list });
+  if (r) { rosterNote = `Added ${r.added} and updated ${r.updated} people.`; roster = null; }
+  render();
+}
+async function setAdmin(p, on) {
+  if (!confirm(on ? `Let ${p.name} change timings and see everyone on the list?` : `Remove admin access from ${p.name}?`)) return;
+  if (await change('person.admin', { id: p.id, admin: on })) { toast(on ? `${p.name} is now an admin.` : `${p.name} is no longer an admin.`); roster = null; render(); }
+}
+async function removePerson(p) {
+  if (!confirm(`Remove ${p.name}? They will be signed out and their events will be deleted.`)) return;
+  if (await change('person.remove', { id: p.id })) { toast(`${p.name} was removed.`); roster = null; render(); }
 }
 let loadingRoster = false;
 async function loadRoster() {
-  if (loadingRoster || !admin) return; loadingRoster = true;
-  try { const r = await fetch('/api/admin/roster', { headers: { authorization: `Bearer ${admin.token}` } }); if (r.status === 401) { admin = null; keep.write('admin', null); tab = 'now'; } else if (r.ok) roster = await r.json(); }
+  if (loadingRoster || !isAdmin()) return; loadingRoster = true;
+  try { const r = await fetch('/api/admin/people', { headers: admin ? { authorization: `Bearer ${admin.token}` } : {} }); if (r.status === 401) { admin = null; keep.write('admin', null); tab = 'now'; refresh(); } else if (r.ok) roster = await r.json(); }
   catch { /* retried on the next redraw */ }
-  loadingRoster = false; if (roster || !admin) render();
+  loadingRoster = false; if (roster || !isAdmin()) render();
 }
 
 // ---------- event details ----------
@@ -351,12 +436,12 @@ function drawSheet() {
       h('p', { class: 'small' }, x.label || (s.kind === 'practice' ? 'Our practice' : 'Our performance')),
       h('p', { class: 'when' }, x.totalDelay && x.status === 'planned' ? [h('s', {}, clock(x.planned)), ' '] : null, clock(x.start), x.hasLength ? ` to ${clock(x.end)}` : ''),
       h('p', {}, status(x), x.totalDelay && x.status === 'planned' ? [' · ', h('span', { class: 'late' }, delayText(x.totalDelay))] : null), h('p', { class: 'muted' }, x.venue, x.report ? ` · report by ${clock(x.report)}` : ''), x.note ? h('p', {}, x.note) : null,
-      admin ? slotControls(x) : null])),
+      isAdmin() ? slotControls(x) : null])),
     !s.slots.length && ['event', 'practice'].includes(s.kind) && s.status === 'on' ? h('p', { class: 'muted' }, 'Our time in this session is not set yet.') : null,
     others.length ? h('div', {}, h('h3', {}, 'Other sessions'), others.map((o) => h('button', { class: 'btn plain', style: { display: 'block', textAlign: 'left' }, onclick: () => show(o.id) }, `${o.kind === 'practice' ? 'Practice: ' : ''}${date(o.start)}, ${span(o.start, o.end)}${o.slots.length ? `. Us at ${clock(o.slots[0].start)}` : ''}`))) : null,
     dues.length ? h('div', {}, h('h3', {}, 'Deadlines'), dues.map((d) => h('p', {}, `${d.what}: ${date(d.at)}, ${d.eod ? 'end of day' : clock(d.at)}`))) : null,
-    ['event', 'practice'].includes(s.kind) ? h('button', { class: 'btn', onclick: () => { mine.has(s.name) ? mine.delete(s.name) : mine.add(s.name); saveMine(); drawSheet(); } }, mine.has(s.name) ? 'Remove from my events' : 'Add to my events') : null,
-    admin ? adminPanel(s) : null));
+    me && ['event', 'practice'].includes(s.kind) ? h('button', { class: 'btn', onclick: async () => { const next = new Set(mine); next.has(s.name) ? next.delete(s.name) : next.add(s.name); try { await saveEvents(next); render(); drawSheet(); } catch (e) { toast(e.message); } } }, mine.has(s.name) ? 'Remove from my events' : 'Add to my events') : null,
+    isAdmin() ? adminPanel(s) : null));
   seatToasts();
 }
 function slotControls(x) {
@@ -369,7 +454,9 @@ function slotControls(x) {
 function adminPanel(s) {
   const act = (body, was) => change('session.update', { sessionId: s.id, rev: s.rev, ...body }, () => change('session.update', { sessionId: s.id, rev: live.sessions[s.id]?.rev ?? 0, ...was }));
   const note = h('input', { value: s.note, maxlength: 200, placeholder: 'For example: entry from the back gate' });
+  const inIt = roster?.filter((p) => p.events.includes(s.name));
   return [
+    inIt ? h('div', { class: 'admin' }, h('h3', {}, `Our people in ${s.name} (${inIt.length})`), h('p', { class: 'small' }, inIt.map((p) => p.name).join(', ') || 'Nobody has chosen this event.')) : null,
     editing === 'new' ? h('div', { class: 'admin' }, h('h3', {}, 'Add our slot'), slotForm(s)) : h('button', { class: 'btn main', onclick: () => { editing = 'new'; drawSheet(); } }, s.slots.length ? 'Add another slot' : 'Add our slot'),
     h('div', { class: 'admin' }, h('h3', {}, 'Whole event running late'), h('p', { class: 'small muted' }, `This also moves our slot${s.slots.length > 1 ? 's' : ''} in it. Now: ${delayText(s.delay) || 'on time'}.`),
       h('div', { class: 'btns' }, [10, 15, 30, 60].map((n) => h('button', { class: 'btn', onclick: () => act({ delay: s.delay + n }, { delay: s.delay }) }, `+${n}`)), s.delay ? h('button', { class: 'btn', onclick: () => act({ delay: 0 }, { delay: s.delay }) }, 'Clear delay') : null)),
@@ -394,7 +481,7 @@ const raw = (x) => x && live.slots[x.id];
 function signIn() {
   openId = null;
   const name = h('input', { required: true, maxlength: 40, autocomplete: 'name' }), code = h('input', { type: 'password', required: true, autocomplete: 'current-password' }), err = h('p', { class: 'err', role: 'alert' });
-  sheet.replaceChildren(headRow('Admin sign in'), h('form', { class: 'sheet-body', onsubmit: async (e) => { e.preventDefault(); try { admin = await post('/api/login', { name: name.value, code: code.value }); keep.write('admin', admin); sheet.close(); tab = 'admin'; render(); scrollTo(0, 0); } catch (ex) { err.textContent = ex.message; } } },
+  sheet.replaceChildren(headRow('Admin passcode'), h('form', { class: 'sheet-body', onsubmit: async (e) => { e.preventDefault(); try { admin = await post('/api/login', { name: name.value, code: code.value }); keep.write('admin', admin); document.activeElement?.blur(); sheet.close(); tab = 'admin'; await start(); scrollTo(0, 0); } catch (ex) { err.textContent = ex.message; } } },
     h('label', { class: 'field' }, 'Your name (shown to the other admin)', name), h('label', { class: 'field' }, 'Admin passcode', code), err, h('button', { class: 'btn main' }, 'Sign in')));
   sheet.showModal();
   seatToasts();
@@ -402,17 +489,18 @@ function signIn() {
 
 // ---------- drawing ----------
 const TABS = { now: ['Now', drawNow], schedule: ['Schedule', drawSchedule], mine: ['My events', drawMine], deadlines: ['Deadlines', drawDeadlines], admin: ['Admin', drawAdmin] };
-const busyTyping = (root) => { const a = document.activeElement; return root.contains(a) && (a.matches('input:not([type=search]):not([type=checkbox]), textarea')) || (root === sheet && !!editing); };
+const busyTyping = (root) => { const a = document.activeElement; return root.contains(a) && (a.matches('input:not([type=search]):not([type=checkbox]):not([type=file]), textarea')) || (root === sheet && !!editing); };
 let waiting = false;
 function render() {
-  if (!view) return;
+  if (!view || signedOut) return;
   if (busyTyping(main)) { waiting = true; return; }
   waiting = false;
   const active = document.activeElement?.id, pos = document.activeElement?.selectionStart;
   $('team').textContent = `${live.team} at IICM 9.0`;
   const bad = myClashes().filter((c) => c.kind === 'clash').length;
-  $('tabs').replaceChildren(...Object.entries(TABS).filter(([k]) => k !== 'admin' || admin).map(([k, [label]]) => h('button', { 'aria-current': k === tab && 'page', onclick: () => { document.activeElement?.blur(); tab = k; history.replaceState(null, '', `${location.search}#${k}`); render(); scrollTo(0, 0); } }, label, k === 'mine' && bad ? h('span', { class: 'count', 'aria-label': `${bad} clashes` }, bad) : null)));
-  main.replaceChildren(...TABS[tab][1]().flat(3).filter(Boolean));
+  const picking = me && picks;
+  $('tabs').replaceChildren(...Object.entries(picking ? {} : TABS).filter(([k]) => k !== 'admin' || isAdmin()).map(([k, [label]]) => h('button', { 'aria-current': k === tab && 'page', onclick: () => { document.activeElement?.blur(); tab = k; history.replaceState(null, '', `${location.search}#${k}`); render(); scrollTo(0, 0); } }, label, k === 'mine' && bad ? h('span', { class: 'count', 'aria-label': `${bad} clashes` }, bad) : null)));
+  main.replaceChildren(...(picking ? drawPicker() : TABS[tab][1]()).flat(3).filter(Boolean));
   if (active && document.activeElement?.id !== active) { const el = $(active); if (el && main.contains(el)) { el.focus({ preventScroll: true }); try { if (pos != null) el.setSelectionRange(pos, pos); } catch { /* not a text field */ } } }
 }
 // Redraw once typing stops, leaving time for a tap on Save to register first.
@@ -426,18 +514,26 @@ setInterval(() => {
   for (const el of document.querySelectorAll('[data-until]')) { const text = countdown(el.dataset.until - t); if (el.textContent !== text) el.textContent = text; }
   const m = Math.floor(t / MIN); if (m !== minute) { minute = m; render(); drawLink(); }
 }, 1000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
-addEventListener('online', refresh);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !signedOut) refresh(); });
+addEventListener('online', () => { if (!signedOut) refresh(); });
 
-(async () => {
+async function start() {
   try {
-    schedule = await fetch('/api/schedule').then((r) => { if (!r.ok) throw 0; return r.json(); });
+    const wanted = location.hash.slice(1); if (TABS[wanted] && (wanted !== 'admin' || isAdmin() || keep.read('state', null)?.me?.admin)) tab = wanted;
     const saved = keep.read('state', null);
-    const wanted = location.hash.slice(1); if (TABS[wanted] && (wanted !== 'admin' || admin)) tab = wanted;
-    if (saved) { live = saved; view = combine(schedule, live); render(); }
+    // Who is signed in decides what is served, so ask that first; offline, use what this phone kept.
+    signedOut = false;
+    const headers = admin ? { authorization: `Bearer ${admin.token}` } : {};
+    const r = await fetch('/api/schedule', { headers });
+    if (r.status === 401) { if (admin) { admin = null; keep.write('admin', null); return start(); } return showSignIn(); }
+    if (!r.ok) throw 0;
+    schedule = await r.json();
+    if (saved && !view) { live = saved; view = combine(schedule, live); setMe(saved.me ?? null); render(); }
     await refresh();
+    if (signedOut) return;
     if (!view) throw 0;
-    connect();
-    if (!pretend && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+    if (!source || source.readyState === 2) connect();
   } catch (e) { if (e) console.error(e); main.replaceChildren(h('p', { class: 'empty' }, 'The schedule could not be loaded. Check your connection. '), h('button', { class: 'btn', style: { marginLeft: '16px' }, onclick: () => location.reload() }, 'Try again')); }
-})();
+}
+if (!pretend && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+start();

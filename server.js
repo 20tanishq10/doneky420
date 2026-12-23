@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
-import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +16,9 @@ if (!ADMIN_CODE || ADMIN_CODE.length < 8) {
 }
 const schedule = JSON.parse(await readFile(join(root, 'data/schedule.json'), 'utf8'));
 const sessions = new Map(schedule.sessions.map((s) => [s.id, s]));
+const eventNames = new Set([...schedule.sessions.map((s) => s.name), ...schedule.deadlines.map((d) => d.event)]);
 const store = await openStore({ databaseUrl: DATABASE_URL, file: STATE_FILE });
+if (!store.get().secret) await store.change((doc) => { doc.secret = randomBytes(32).toString('hex'); });
 
 class Refused extends Error { constructor(status, message) { super(message); this.status = status; } }
 
@@ -24,26 +27,81 @@ const WEEK = 7 * 24 * 3600_000;
 const sign = (text) => createHmac('sha256', `iicm:${ADMIN_CODE}`).update(text).digest('base64url');
 const same = (a, b) => { const x = Buffer.from(sign(a)), y = Buffer.from(sign(b)); return timingSafeEqual(x, y); };
 const makeToken = (name) => { const body = Buffer.from(JSON.stringify({ name, until: Date.now() + WEEK })).toString('base64url'); return `${body}.${sign(body)}`; };
+/** The name of the admin making this request: a participant marked as admin, or someone who used the passcode. */
 function adminFrom(req) {
+  const person = personFrom(req)?.person;
+  if (person?.admin) return person.name;
   const [body, mac] = (req.headers.authorization ?? '').replace(/^Bearer /, '').split('.');
   if (!body || !mac || !same(mac, sign(body))) throw new Refused(401, 'Please sign in as admin again.');
   const { name, until } = JSON.parse(Buffer.from(body, 'base64url'));
   if (until < Date.now()) throw new Refused(401, 'Please sign in as admin again.');
   return name;
 }
-const attempts = new Map();
+/** Counts wrong guesses per key and refuses more once there are too many in 10 minutes. */
+const failures = new Map();
+function guard(key, max) {
+  const recent = (failures.get(key) ?? []).filter((t) => t > Date.now() - 10 * 60_000);
+  if (recent.length >= max) throw new Refused(429, 'Too many wrong attempts. Try again in 10 minutes.');
+  return () => { if (failures.size > 5000) failures.clear(); failures.set(key, [...recent, Date.now()]); };
+}
+const addressOf = (req) => String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress).split(',')[0].trim();
 function login(req, { code, name }) {
-  const ip = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress).split(',')[0].trim();
-  const recent = (attempts.get(ip) ?? []).filter((t) => t > Date.now() - 10 * 60_000);
-  if (recent.length >= 10) throw new Refused(429, 'Too many attempts. Try again in 10 minutes.');
+  const failed = guard(`admin ${addressOf(req)}`, 20);
   const who = text(name, 40);
   if (!who) throw new Refused(400, 'Enter your name, so others can see who made a change.');
   if (!same(String(code ?? ''), ADMIN_CODE)) {
-    attempts.set(ip, [...recent, Date.now()]);
+    failed();
     throw new Refused(401, 'That passcode is not right.');
   }
   return { token: makeToken(who), name: who };
 }
+
+// ---------- participant sign-in: enrollment number and phone number ----------
+const MONTH = 30 * 24 * 3600_000;
+const stretch = promisify(scrypt);
+const phoneDigits = (v) => String(v ?? '').replace(/\D/g, '').slice(-10);
+const hashPhone = async (phone, salt) => (await stretch(phone, salt, 32, { N: 8192, r: 8, p: 1 })).toString('hex');
+const seal = (text) => createHmac('sha256', store.get().secret).update(text).digest('base64url');
+const personById = (id) => (Object.hasOwn(store.get().people, id) ? store.get().people[id] : null);
+function startSession(req, res, data) {
+  const body = Buffer.from(JSON.stringify({ ...data, until: Date.now() + MONTH })).toString('base64url');
+  const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
+  res.setHeader('set-cookie', `iicm=${body}.${seal(body)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${MONTH / 1000}${secure}`);
+}
+function sessionFrom(req) {
+  const [body, mac] = (/(?:^|;\s*)iicm=([^;]+)/.exec(req.headers.cookie ?? '')?.[1] ?? '').split('.');
+  if (!body || !mac || !same(mac, seal(body))) return null;
+  const s = JSON.parse(Buffer.from(body, 'base64url'));
+  return s.until > Date.now() ? s : null;
+}
+function personFrom(req) {
+  const s = sessionFrom(req), person = s?.id && personById(s.id);
+  return person && person.hash.startsWith(s.key) ? { id: s.id, person } : null;
+}
+/** Who is looking: a participant, or someone who used the admin passcode. */
+function viewerOf(req, res) {
+  const known = personFrom(req) ?? (sessionFrom(req)?.admin ? { admin: true } : null);
+  if (known) return known;
+  if (!req.headers.authorization) throw new Refused(401, 'Please sign in.');
+  adminFrom(req);
+  startSession(req, res, { admin: true });
+  return { admin: true };
+}
+async function signIn(req, res, { enrollment, phone }) {
+  const id = text(enrollment, 20).replace(/\s/g, '');
+  // Many people share one address on event Wi-Fi, so the strict limit is per enrollment number.
+  const failed = [guard(`person ${id}`, 8), guard(`people ${addressOf(req)}`, 200)];
+  const person = personById(id);
+  const hash = await hashPhone(phoneDigits(phone), person?.salt ?? 'nobody');
+  if (!person || !same(hash, person.hash)) {
+    failed.forEach((f) => f());
+    throw new Refused(401, 'That enrollment number and phone number do not match the contingent list. Check both, or ask your admin.');
+  }
+  startSession(req, res, { id, key: person.hash.slice(0, 16) });
+  return describe({ id, person });
+}
+const describe = ({ id, person }) => (person ? { id, name: person.name, events: person.events, confirmed: !!person.confirmedAt, admin: !!person.admin } : null);
+const cleanEvents = (list) => [...new Set(Array.isArray(list) ? list : [])].filter((e) => eventNames.has(e));
 
 // ---------- changes admins can make ----------
 const text = (v, max) => String(v ?? '').trim().slice(0, max);
@@ -118,17 +176,41 @@ const operations = {
     doc.sessions[b.sessionId] = { ...next, rev: (old?.rev ?? 0) + 1 };
     return { sessionId: b.sessionId, message: `${session.name}: ${said.join('; ') || 'details updated'}` };
   },
-  'roster.replace'(doc, b) {
-    if (!Array.isArray(b.people) || b.people.length > 1000) throw new Refused(400, 'That list could not be read.');
-    doc.roster = b.people.map((p) => ({ name: text(p.name, 80), events: (Array.isArray(p.events) ? p.events : []).slice(0, 60).map((e) => text(e, 80)) })).filter((p) => p.name);
+  // Adds and updates people. Nobody is removed, and choices people have confirmed are kept.
+  'people.import'(doc, b) {
+    if (!Array.isArray(b.people) || !b.people.length || b.people.length > 1000) throw new Refused(400, 'That file is not a participant list.');
+    let added = 0;
+    for (const p of b.people) {
+      if (!/^\d{8}$/.test(p?.id) || !text(p.name, 80) || !/^[0-9a-f]{64}$/.test(p.hash) || !/^[0-9a-f]{8,64}$/.test(p.salt)) throw new Refused(400, 'That file is not a participant list. Nothing was changed.');
+      const old = doc.people[p.id];
+      if (!old) added++;
+      doc.people[p.id] = { name: text(p.name, 80), salt: p.salt, hash: p.hash, events: old?.confirmedAt ? old.events : cleanEvents(p.events), confirmedAt: old?.confirmedAt ?? null, admin: old?.admin ?? false };
+    }
+    return { message: null, added, updated: b.people.length - added };
+  },
+  'person.save'(doc, b) {
+    const name = text(b.name, 80);
+    if (!name || !/^\d{8}$/.test(b.id)) throw new Refused(400, 'Enter a name and an 8-digit enrollment number.');
+    const old = doc.people[b.id];
+    doc.people[b.id] = { events: [], confirmedAt: null, ...old, name, salt: b.salt, hash: b.hash };
+    return { message: null, updated: old ? 1 : 0 };
+  },
+  'person.admin'(doc, b) {
+    if (!Object.hasOwn(doc.people, String(b.id))) throw new Refused(409, 'That person is no longer on the list.');
+    doc.people[b.id].admin = b.admin === true;
+    return { message: null };
+  },
+  'person.remove'(doc, b) {
+    if (!Object.hasOwn(doc.people, String(b.id))) throw new Refused(409, 'That person is no longer on the list.');
+    delete doc.people[b.id];
     return { message: null };
   },
 };
 
 // ---------- live updates ----------
 const publicState = () => {
-  const { roster, ...doc } = store.get();
-  return { ...doc, team: TEAM_NAME, now: Date.now(), hasRoster: roster.length > 0, log: doc.log.slice(0, 40) };
+  const { version, sessions, slots, log } = store.get();
+  return { version, sessions, slots, team: TEAM_NAME, now: Date.now(), log: log.slice(0, 40) };
 };
 const listeners = new Set();
 const send = (res, state) => res.write(`data: ${state}\n\n`);
@@ -153,7 +235,19 @@ async function readBody(req) {
 async function handle(req, res) {
   const url = new URL(req.url, 'http://localhost');
   const route = `${req.method} ${url.pathname}`;
-  if (route === 'GET /api/state') return json(req, res, 200, publicState());
+  if (route === 'GET /health') return json(req, res, 200, { ok: true });
+  if (route === 'POST /api/signin') return json(req, res, 200, await signIn(req, res, await readBody(req)));
+  if (route === 'POST /api/signout') { res.setHeader('set-cookie', 'iicm=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'); return json(req, res, 200, {}); }
+  if (route === 'POST /api/login') { const r = login(req, await readBody(req)); if (!/(?:^|;\s*)iicm=./.test(req.headers.cookie ?? '')) startSession(req, res, { admin: true }); return json(req, res, 200, r); }
+  // Everything else under /api needs a signed-in participant or admin.
+  const viewer = url.pathname.startsWith('/api/') ? viewerOf(req, res) : null;
+  if (route === 'GET /api/state') return json(req, res, 200, { ...publicState(), me: describe(viewer) });
+  if (route === 'POST /api/me/events') {
+    if (!viewer.person) throw new Refused(403, 'Sign in with your enrollment number to save your events.');
+    const events = cleanEvents((await readBody(req)).events);
+    await store.change((doc) => { const p = doc.people[viewer.id]; if (!p) throw new Refused(401, 'Please sign in.'); p.events = events; p.confirmedAt = Date.now(); });
+    return json(req, res, 200, describe({ id: viewer.id, person: personById(viewer.id) }));
+  }
   if (route === 'GET /api/schedule') return json(req, res, 200, schedule);
   if (route === 'GET /api/stream') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache, no-transform', 'x-accel-buffering': 'no' });
@@ -162,25 +256,27 @@ async function handle(req, res) {
     req.on('close', () => listeners.delete(res));
     return;
   }
-  if (route === 'GET /api/people') {
-    // Names are only given in answer to a search, so the public link does not list the contingent.
-    const q = text(url.searchParams.get('q'), 60).toLowerCase();
-    const hits = q.length < 3 ? [] : store.get().roster.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 8);
-    return json(req, res, 200, hits);
+  if (route === 'GET /api/admin/people') {
+    adminFrom(req);
+    return json(req, res, 200, Object.entries(store.get().people).map(([id, person]) => describe({ id, person })).sort((a, b) => a.name.localeCompare(b.name)));
   }
-  if (route === 'POST /api/login') return json(req, res, 200, login(req, await readBody(req)));
-  if (route === 'GET /api/admin/roster') { adminFrom(req); return json(req, res, 200, store.get().roster); }
   if (route === 'POST /api/admin') {
     const by = adminFrom(req);
     const body = await readBody(req);
+    if (['person.admin', 'person.remove'].includes(body.op) && body.id === personFrom(req)?.id) throw new Refused(400, 'You cannot remove your own access. Ask the other admin.');
     const op = Object.hasOwn(operations, body.op) ? operations[body.op] : null;
     if (!op) throw new Refused(400, 'Unknown change.');
+    if (body.op === 'person.save') {
+      const phone = phoneDigits(body.phone);
+      if (phone.length !== 10) throw new Refused(400, 'Enter a 10-digit phone number.');
+      body.salt = randomBytes(12).toString('hex'); body.hash = await hashPhone(phone, body.salt);
+    }
     const result = await store.change((doc) => {
       const r = op(doc, body);
       if (r.message) doc.log = [{ at: Date.now(), by, sessionId: r.sessionId, slotId: r.id, text: r.message }, ...doc.log].slice(0, 200);
       return r;
     });
-    broadcast();
+    if (result.message) broadcast();
     return json(req, res, 200, { ...result, state: publicState() });
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') throw new Refused(404, 'Not found.');

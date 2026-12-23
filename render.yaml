@@ -12,7 +12,7 @@ services:
     region: singapore
     buildCommand: npm ci
     startCommand: npm start
-    healthCheckPath: /api/state
+    healthCheckPath: /health
     envVars:
       - key: DATABASE_URL
         fromDatabase: { name: iicm-db, property: connectionString }

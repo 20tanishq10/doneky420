@@ -101,23 +101,3 @@ export function clashes(slots) {
 
 /** Slots belonging to a set of event names. */
 export const slotsFor = (all, names) => { const set = new Set(names); return all.filter((s) => set.has(s.session.name)); };
-
-/** Read pasted roster rows: a name, then that person's events, split by tabs, commas or semicolons. */
-export function parseRoster(text, knownNames) {
-  const key = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
-  const known = new Map(knownNames.map((n) => [key(n), n]));
-  const people = new Map(), unknown = new Map();
-  for (const line of text.split(/\r?\n/)) {
-    const cells = line.split(/[\t,;:|]/).map((c) => c.trim().replace(/^"|"$/g, '')).filter(Boolean);
-    if (cells.length < 2) continue;
-    const [name, ...events] = cells;
-    if (/^(name|participant|student)s?( name)?$/i.test(name)) continue;
-    const list = people.get(name) ?? new Set();
-    for (const e of events) {
-      const match = known.get(key(e));
-      if (match) list.add(match); else unknown.set(e, (unknown.get(e) ?? 0) + 1);
-    }
-    people.set(name, list);
-  }
-  return { people: [...people].map(([name, set]) => ({ name, events: [...set] })), unknown: [...unknown.keys()] };
-}

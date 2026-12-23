@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { MIN, HOUR, clock, combine, phase, clashes, upcoming, timeInWindow, parseRoster, dayOf, slotsFor } from '../public/logic.js';
+import { MIN, HOUR, clock, combine, phase, clashes, upcoming, timeInWindow, dayOf, slotsFor } from '../public/logic.js';
 
 const schedule = JSON.parse(readFileSync(new URL('../data/schedule.json', import.meta.url)));
 const t = (text) => Date.parse(text + ':00+05:30');
@@ -46,7 +46,3 @@ test('typed times land on the right date, including after midnight', () => {
 });
 test('days run 4 am to 4 am', () => { assert.equal(dayOf(t('2026-12-25T08:00')), 0); assert.equal(dayOf(t('2026-12-27T02:00')), 1); assert.equal(dayOf(t('2026-12-27T04:00')), 2); });
 test('clock text', () => { assert.equal(clock(t('2026-12-25T00:05')), '12:05 am'); assert.equal(clock(t('2026-12-25T12:00')), '12:00 pm'); assert.equal(clock(t('2026-12-25T17:30')), '5:30 pm'); });
-test('roster paste', () => {
-  const r = parseRoster('Name,Events\nAsha,band; just duet\nVik\tMono act\tChess', ['Band', 'Just Duet', 'Mono Act']);
-  assert.deepEqual(r.people, [{ name: 'Asha', events: ['Band', 'Just Duet'] }, { name: 'Vik', events: ['Mono Act'] }]); assert.deepEqual(r.unknown, ['Chess']);
-});

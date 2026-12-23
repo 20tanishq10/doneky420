@@ -1,9 +1,11 @@
 # IICM schedule app
 
-Shows every event, our performance time inside it, a countdown, delays and clashes. Participants need no login.
+Shows every event, our performance time inside it, a countdown, delays and clashes. Only people on the contingent list can sign in, with their enrollment and phone numbers.
 
 - **Run it here:** `npm install`, then `npm start`, then open http://localhost:3000
 - **Settings:** `.env` holds the admin passcode (`ADMIN_CODE`) and the name shown at the top (`TEAM_NAME`). Restart after changing it.
+- **Participants:** `python scripts/make_participants.py "<contingent sheet>.xlsx"` writes `data/participants.json`; an admin uploads it under Admin > Participants. Phone numbers are stored only as salted hashes, and no other personal columns are read. The file is ignored by git: keep it that way.
+- **Admins:** Admin > Participants > Make admin. The passcode (`ADMIN_CODE`) is for setting up the first admin and as a backup.
 - **Preview another moment:** http://localhost:3000/?now=2026-12-27T14:00 (this computer only)
 - **Revised sheet from the organisers:** `pip install openpyxl`, then `python scripts/import_schedule.py "<sheet>.xlsx"`. Slots already entered stay attached to their events, as long as the event keeps its name and day.
 - **Tests:** `npm test`

@@ -1,7 +1,9 @@
 // Keeps the app opening when venue signal drops. Always tries the network first.
-const CACHE = 'iicm-1';
-const FILES = ['/', '/app.js', '/logic.js', '/style.css', '/anek.woff2', '/icon.svg', '/api/schedule'];
-self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))); self.skipWaiting(); });
+const CACHE = 'iicm-2';
+const SHELL = ['/', '/app.js', '/logic.js', '/style.css', '/anek.woff2', '/icon.svg'];
+// The schedule needs a signed-in person, so it is kept only after it has loaded once.
+const FILES = [...SHELL, '/api/schedule'];
+self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((n) => n !== CACHE).map((n) => caches.delete(n)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);

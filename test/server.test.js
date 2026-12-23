@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { scryptSync } from 'node:crypto';
 
 const PORT = 3977, url = `http://localhost:${PORT}`, code = 'test-passcode';
 const file = join(mkdtempSync(join(tmpdir(), 'iicm-')), 'state.json');
@@ -14,6 +15,9 @@ before(async () => {
 });
 after(() => proc.kill());
 const post = async (path, body, auth = token) => { const r = await fetch(url + path, { method: 'POST', headers: { authorization: `Bearer ${auth}` }, body: JSON.stringify(body) }); return [r.status, await r.json()]; };
+const scrypt = (phone, salt) => scryptSync(phone, salt, 32, { N: 8192, r: 8, p: 1 }).toString('hex');
+const person = (id, name, phone, events) => ({ id, name, salt: 'ab12cd34', hash: scrypt(phone, 'ab12cd34'), events });
+const get = (path, headers = { authorization: `Bearer ${token}` }) => fetch(url + path, { headers });
 const start = Date.parse('2026-12-27T14:00:00+05:30'), band = 'band-event-d2-1';
 
 test('admin changes need the passcode', async () => {
@@ -22,7 +26,7 @@ test('admin changes need the passcode', async () => {
   const [status, r] = await post('/api/login', { code, name: 'Admin 1' }); assert.equal(status, 200); token = r.token;
 });
 test('save, delay, conflict and live push', async () => {
-  const stream = (await fetch(url + '/api/stream')).body.getReader(); await stream.read();
+  const stream = (await get('/api/stream')).body.getReader(); await stream.read();
   const [s1, a] = await post('/api/admin', { op: 'slot.save', sessionId: band, start, length: 20 }); assert.equal(s1, 200);
   assert.match(new TextDecoder().decode((await stream.read()).value), /our slot is 2:00 pm/); await stream.cancel();
   const [s2, b] = await post('/api/admin', { op: 'slot.delay', id: a.id, rev: 1, delay: 15 }); assert.equal(s2, 200); assert.match(b.message, /delayed by 15 min: now 2:15 pm/);
@@ -31,12 +35,55 @@ test('save, delay, conflict and live push', async () => {
 });
 test('two different changes at once are both kept', async () => {
   const r = await Promise.all([1, 2, 3, 4].map((n) => post('/api/admin', { op: 'slot.save', sessionId: band, start: start + n * 60000, label: `T${n}` })));
-  assert.ok(r.every(([s]) => s === 200)); assert.equal(Object.keys((await (await fetch(url + '/api/state')).json()).slots).length, 5);
+  assert.ok(r.every(([s]) => s === 200)); assert.equal(Object.keys((await (await get('/api/state')).json()).slots).length, 5);
 });
-test('names are not listed publicly', async () => {
-  await post('/api/admin', { op: 'roster.replace', people: [{ name: 'Asha Rao', events: ['Band'] }] });
-  assert.ok(!(await (await fetch(url + '/api/state')).text()).includes('Asha')); assert.equal((await (await fetch(url + '/api/people?q=as')).json()).length, 0);
-  assert.equal((await (await fetch(url + '/api/people?q=asha')).json()).length, 1); assert.equal((await fetch(url + '/api/admin/roster')).status, 401);
+const signIn = (enrollment, phone) => fetch(url + '/api/signin', { method: 'POST', body: JSON.stringify({ enrollment, phone }) });
+test('nothing is visible without signing in', async () => {
+  for (const p of ['/api/state', '/api/schedule', '/api/stream', '/api/admin/people']) assert.equal((await fetch(url + p)).status, 401, p);
+  assert.equal((await fetch(url + '/api/me/events', { method: 'POST', body: '{"events":[]}' })).status, 401);
+});
+test('a participant signs in, sees only their own details, and saves events', async () => {
+  const [s, r] = await post('/api/admin', { op: 'people.import', people: [person('10000001', 'Asha Rao', '9000000001', ['Band', 'Not an event']), person('10000002', 'Vikram Shah', '9000000002', [])] });
+  assert.deepEqual([s, r.added], [200, 2]); assert.ok(!JSON.stringify(r).includes('Asha'));
+  assert.equal((await signIn('10000001', '9000000002')).status, 401); assert.equal((await signIn('99999999', '9000000001')).status, 401);
+  const res = await signIn(' 10000001 ', '+91 90000 00001'); assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { id: '10000001', name: 'Asha Rao', events: ['Band'], confirmed: false, admin: false });
+  const header = res.headers.get('set-cookie'); assert.match(header, /HttpOnly; SameSite=Lax/); const cookie = header.split(';')[0];
+  const state = await (await get('/api/state', { cookie })).text(); assert.match(state, /Asha/); assert.ok(!/Vikram|hash|salt|secret|9000000001/.test(state));
+  assert.equal((await get('/api/admin/people', { cookie })).status, 401);
+  assert.equal((await fetch(url + '/api/admin', { method: 'POST', headers: { cookie }, body: JSON.stringify({ op: 'slot.save', sessionId: band, start }) })).status, 401);
+  const saved = await (await fetch(url + '/api/me/events', { method: 'POST', headers: { cookie }, body: JSON.stringify({ events: ['Mime', 'Mime', 'Band', 'nonsense'] }) })).json();
+  assert.deepEqual([saved.events, saved.confirmed], [['Mime', 'Band'], true]);
+  // Uploading the list again keeps confirmed choices.
+  await post('/api/admin', { op: 'people.import', people: [person('10000001', 'Asha Rao', '9000000001', ['JAM'])] });
+  assert.deepEqual((await (await get('/api/state', { cookie })).json()).me.events, ['Mime', 'Band']);
+  // A changed phone number, or removal, ends old sessions.
+  await post('/api/admin', { op: 'person.save', id: '10000001', name: 'Asha Rao', phone: '9000000009' });
+  assert.equal((await get('/api/state', { cookie })).status, 401); assert.equal((await signIn('10000001', '9000000009')).status, 200);
+  const forged = cookie.replace(/=.*?\./, `=${Buffer.from(JSON.stringify({ admin: true, until: 9e15 })).toString('base64url')}.`);
+  assert.equal((await get('/api/state', { cookie: forged })).status, 401);
+});
+test('admins are chosen by enrollment number', async () => {
+  const cookie = (await signIn('10000001', '9000000009')).headers.get('set-cookie').split(';')[0];
+  const asPerson = async (body) => { const r = await fetch(url + '/api/admin', { method: 'POST', headers: { cookie }, body: JSON.stringify(body) }); return [r.status, await r.json()]; };
+  const save = { op: 'slot.save', sessionId: 'mime-event-d1-1', start: Date.parse('2026-12-26T23:30:00+05:30') };
+  assert.equal((await asPerson({ op: 'person.admin', id: '10000001', admin: true }))[0], 401);
+  await post('/api/admin', { op: 'person.admin', id: '10000001', admin: true });
+  const [s, r] = await asPerson(save); assert.equal(s, 200); assert.equal(r.state.log[0].by, 'Asha Rao');
+  assert.equal((await get('/api/admin/people', { cookie })).status, 200);
+  assert.equal((await asPerson({ op: 'person.admin', id: '10000001', admin: false }))[0], 400);
+  await post('/api/admin', { op: 'person.admin', id: '10000001', admin: false });
+  assert.equal((await asPerson(save))[0], 401);
+});
+test('repeated wrong phone numbers are stopped, for that person only', async () => {
+  for (let i = 0; i < 8; i++) assert.equal((await signIn('10000002', '9111111111')).status, 401);
+  assert.equal((await signIn('10000002', '9000000002')).status, 429); assert.equal((await signIn('10000001', '9000000009')).status, 200);
+});
+test('two people saving at once are both kept', async () => {
+  const people = [3, 4, 5, 6].map((n) => person(`1000000${n}`, `Person ${n}`, `900000000${n}`, [])); await post('/api/admin', { op: 'people.import', people });
+  const cookies = await Promise.all([3, 4, 5, 6].map(async (n) => (await signIn(`1000000${n}`, `900000000${n}`)).headers.get('set-cookie').split(';')[0]));
+  await Promise.all(cookies.map((cookie) => fetch(url + '/api/me/events', { method: 'POST', headers: { cookie }, body: '{"events":["Band"]}' })));
+  const all = await (await get('/api/admin/people')).json(); assert.equal(all.filter((p) => p.name.startsWith('Person') && p.confirmed && p.events[0] === 'Band').length, 4);
 });
 test('bad input is refused and private files are not served', async () => {
   assert.equal((await post('/api/admin', { op: 'slot.save', sessionId: band, start: 5 }))[0], 400);
