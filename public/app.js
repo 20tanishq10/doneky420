@@ -33,7 +33,6 @@ const adminName = () => (me?.admin ? me.name : admin?.name);
 let signedOut = false, picks = null, pickQuery = '';
 let tab = 'now', scope = 'all', openId = null, editing = null;
 const filter = { day: null, q: '', mine: false, practice: true };
-const drafts = {};
 let roster = null, rosterNote = '', rosterQuery = '', askedAt = '';
 
 // On this computer only, ?now=2026-12-26T17:00 shows the app as it will look at that time (IST).
@@ -41,7 +40,6 @@ const pretend = ['localhost', '127.0.0.1'].includes(location.hostname) ? new URL
 const pretendOffset = pretend ? Date.parse(pretend + ':00+05:30') - Date.now() : null;
 const now = () => Date.now() + (pretendOffset ?? offset);
 
-const names = () => [...new Set([...schedule.sessions.filter((s) => s.kind === 'event' || s.kind === 'practice').map((s) => s.name), ...schedule.deadlines.map((d) => d.event)])].sort();
 const mySlots = () => slotsFor(view.slots, mine);
 const myClashes = () => clashes(mySlots());
 
@@ -172,8 +170,10 @@ function drawNow() {
   const out = [hero(next[0], t)];
   if (mine.size) out.push(h('div', { class: 'filters', role: 'group', 'aria-label': 'Whose performances' },
     toggle('My events', scope === 'mine', () => { scope = 'mine'; render(); }), toggle('Whole contingent', scope === 'all', () => { scope = 'all'; render(); })));
-  const bad = myClashes().filter((c) => c.kind === 'clash');
-  if (bad.length) out.push(h('section', {}, bad.slice(0, 2).map(clashNote)));
+  const found = myClashes();
+  if (found.length) out.push(h('section', {}, found.map(clashNote)));
+  const change = () => h('button', { class: 'btn', onclick: () => { picks = new Set(mine); render(); scrollTo(0, 0); } }, mine.size ? 'Change my events' : 'Choose my events');
+  if (me && !mine.size) out.push(h('section', {}, h('p', { class: 'muted', style: { marginBottom: '10px' } }, 'You have no events. Choose them to see your own times and clash warnings here.'), change()));
   const rest = next.slice(1);
   if (rest.length) {
     const byDay = Map.groupBy(rest, (s) => dayOf(s.start));
@@ -183,6 +183,7 @@ function drawNow() {
   const soon = view.sessions.filter((s) => s.start > t && s.status === 'on' && s.kind !== 'practice' && (scope === 'all' || mine.has(s.name))).slice(0, 5);
   if (open.length) out.push(h('section', {}, h('h2', {}, 'Events running now'), sessionList(open, (s) => `till ${clock(s.end)}`)));
   if (soon.length && !open.length) out.push(h('section', {}, h('h2', {}, 'Next events to open'), sessionList(soon, (s) => dayOf(s.start) === dayOf(t) ? clock(s.start) : `${date(s.start)}, ${clock(s.start)}`)));
+  if (me && mine.size) out.push(h('section', {}, h('h2', {}, 'You are in'), h('p', { style: { marginBottom: '12px' } }, [...mine].join(', ')), change()));
   if (live.log.length) out.push(h('section', {}, h('h2', {}, 'Latest changes'), h('ul', { class: 'list' }, live.log.slice(0, 12).map((l) => h('li', {},
     h('button', { class: 'row', onclick: () => show(l.sessionId) }, h('span', { class: 'time muted small' }, dayOf(l.at) === dayOf(Date.now()) ? clock(l.at) : date(l.at)), h('span', { style: { gridColumn: '2 / -1' } }, l.text)))))));
   out.push(h('section', { class: 'account' }, me ? h('p', { class: 'small muted' }, `Signed in as ${me.name}. `, h('button', { class: 'btn plain', onclick: signOut }, 'Sign out')) : null,
@@ -232,7 +233,7 @@ function drawSchedule() {
       h('label', { class: 'check' }, h('input', { id: 'f-mine', type: 'checkbox', checked: filter.mine, onchange: (e) => { filter.mine = e.target.checked; render(); } }), 'Only my events'),
       h('label', { class: 'check' }, h('input', { id: 'f-prac', type: 'checkbox', checked: filter.practice, onchange: (e) => { filter.practice = e.target.checked; render(); } }), 'Show practices')),
     h('p', { class: 'key' }, h('span', {}, 'Event'), h('span', { class: 'k-prac' }, 'Practice'), h('span', { class: 'k-us' }, 'Our slot'), t > from && t < to ? h('span', { class: 'k-now' }, 'Now') : null),
-    list.length ? h('div', {}, list.map((s) => eventRow(s, at, t, from, to))) : h('p', { class: 'empty' }, filter.mine && !mine.size ? 'You have not chosen any events yet. Choose them under My events.' : 'No events match. Clear the search or filters to see the full day.'),
+    list.length ? h('div', {}, list.map((s) => eventRow(s, at, t, from, to))) : h('p', { class: 'empty' }, filter.mine && !mine.size ? 'You have not chosen any events yet. Choose them on the Now page.' : 'No events match. Clear the search or filters to see the full day.'),
   ];
 }
 function ourSlotLabel(s) {
@@ -281,7 +282,7 @@ function drawPicker() {
   const groups = [...eventGroups()].map(([g, set]) => [g, [...set].filter((n) => !q || `${n} ${g}`.toLowerCase().includes(q))]).filter(([, l]) => l.length);
   const save = async () => {
     savingPicks = true; render();
-    try { await saveEvents(picks); picks = null; pickQuery = ''; tab = 'mine'; toast(mine.size ? `Saved. You are in ${mine.size} ${mine.size === 1 ? 'event' : 'events'}.` : 'Saved. You have no events.'); scrollTo(0, 0); }
+    try { await saveEvents(picks); picks = null; pickQuery = ''; tab = 'now'; toast(mine.size ? `Saved. You are in ${mine.size} ${mine.size === 1 ? 'event' : 'events'}.` : 'Saved. You have no events.'); scrollTo(0, 0); }
     catch (e) { toast(e.message); }
     savingPicks = false; render();
   };
@@ -293,20 +294,6 @@ function drawPicker() {
     h('div', { class: 'savebar' }, h('p', {}, h('strong', {}, picks.size ? `${picks.size} selected` : 'None selected'), picks.size ? h('span', { class: 'small muted' }, [...picks].join(', ')) : h('span', { class: 'small muted' }, 'Fine if you are not performing')),
       first ? null : h('button', { class: 'btn', onclick: () => { picks = null; pickQuery = ''; render(); scrollTo(0, 0); } }, 'Cancel'), h('button', { class: 'btn main', disabled: savingPicks, onclick: save }, savingPicks ? 'Saving…' : 'Save'))];
 }
-function drawMine() {
-  if (!me) return [h('section', {}, h('p', { class: 'muted', style: { marginBottom: '16px' } }, 'You are signed in as admin only. Sign in as a participant to choose your own events.'), signInForm())];
-  const list = mySlots(), found = myClashes(), out = [];
-  const change = h('button', { class: 'btn', onclick: () => { picks = new Set(mine); render(); scrollTo(0, 0); } }, mine.size ? 'Change my events' : 'Choose my events');
-  if (!mine.size) return [h('section', {}, h('h2', {}, 'You have no events'), h('p', { class: 'empty' }, 'Choose the events you are in to see your times and clash warnings here.'), change)];
-  out.push(h('section', {}, h('h2', {}, 'My events'), h('p', { style: { marginBottom: '12px' } }, [...mine].join(', ')), change));
-  out.push(h('section', {}, h('h2', {}, 'My performances'), found.map(clashNote),
-    list.length ? [...Map.groupBy(list, (s) => dayOf(s.start))].map(([, l]) => [h('h3', { style: { margin: '14px 0 6px' } }, `${weekday(l[0].start)}, ${date(l[0].start)}`), h('ul', { class: 'list' }, l.map(slotRow))])
-      : h('p', { class: 'empty' }, 'No times are set for your events yet. They will show here, with a warning if any two overlap.')));
-  const waiting = [...mine].filter((n) => !view.slots.some((s) => s.session.name === n && s.session.kind === 'event') && view.sessions.some((s) => s.name === n && s.kind === 'event' && s.status === 'on'));
-  if (waiting.length && list.length) out.push(h('section', {}, h('p', { class: 'muted' }, `Still waiting for our time: ${waiting.join(', ')}.`)));
-  return out;
-}
-
 // ---------- sign-in ----------
 function signInForm() {
   const id = h('input', { id: 'enrollment', name: 'enrollment', required: true, inputmode: 'numeric', autocomplete: 'username', maxlength: 12 });
@@ -331,37 +318,13 @@ async function signOut() {
   if (admin) { me = null; await refresh(); } else showSignIn();
 }
 
-// ---------- Deadlines ----------
-function deadlineRow(d, t) {
-  const past = d.at < t;
-  return h('li', {}, h('div', { class: `row${past ? ' over' : ''}`, style: { gridTemplateColumns: '1fr auto' } }, h('span', { class: 'what' }, mine.has(d.event) ? '★ ' : '', d.event), past ? h('span', { class: 'muted' }, 'Passed') : h('span', { class: d.at - t < 24 * HOUR && d.kind === 'due' ? 'late' : '' }, ticking(d.at)),
-    h('span', { class: 'small muted', style: { gridColumn: '1 / -1' } }, `${d.what} · ${weekday(d.at)}, ${date(d.at)}, ${d.eod ? 'end of day' : clock(d.at)}`)));
-}
-function drawDeadlines() {
-  const t = now(), all = [...schedule.deadlines].sort((a, b) => a.at - b.at);
-  const ahead = all.filter((d) => d.at >= t), past = all.filter((d) => d.at < t);
-  const block = (name, list) => list.length ? h('section', {}, h('h2', {}, name), h('ul', { class: 'list' }, list.map((d) => deadlineRow(d, t)))) : null;
-  return [block('Submissions due', ahead.filter((d) => d.kind === 'due')), block('Themes and problem statements out', ahead.filter((d) => d.kind === 'release')),
-    h('section', {}, h('h2', {}, 'For every music event'), h('p', {}, 'Send the setlist, and a lyrics sheet if you have one, at least 1 hour before the event.')), block('Passed', past)];
-}
-
 // ---------- Admin ----------
 function drawAdmin() {
   const t = now(), next = upcoming(view.slots, t).slice(0, 6);
-  const filled = new Set(view.slots.map((s) => `${s.session.name}|${s.session.kind}`));
-  const missing = view.sessions.filter((s) => ['event', 'practice'].includes(s.kind) && s.status === 'on' && !s.slots.length && s.end > t && !/Screening/.test(s.name));
   return [
     h('section', {}, h('h2', {}, 'Up next'), next.length ? h('ul', { class: 'list' }, next.map((s) => h('li', { style: { padding: '12px var(--pad)' } },
       h('div', { class: 'event', style: { padding: 0, border: 0 } }, h('div', { class: 'head' }, h('span', { class: 'title' }, slotName(s)), h('strong', { class: s.totalDelay ? 'late' : '' }, dayOf(s.start) !== dayOf(t) ? `${date(s.start)}, ` : '', clock(s.start))), h('p', { class: 'small muted' }, s.venue, s.totalDelay ? ` · ${delayText(s.totalDelay)}` : '')), quick(s, h('button', { class: 'btn plain small', onclick: () => show(s.session.id) }, 'More')))))
-      : h('p', { class: 'empty' }, 'Add our times below. The next performances will show here with one-tap delay buttons.')),
-    h('section', {}, h('h2', {}, `Needs our time (${missing.length})`), h('p', { class: 'muted small', style: { marginBottom: '10px' } }, 'Type the start time and, if you know it, the length in minutes. Tap an event name to mark it as not taking part or to add more detail.'),
-      h('ul', { class: 'list' }, missing.map((s) => { const d = drafts[s.id] ??= {}; const save = async () => {
-        if (!d.time) return toast('Enter a start time first.'); const start = timeInWindow(d.time, s.plannedStart, s.plannedEnd);
-        const r = await change('slot.save', { sessionId: s.id, start, length: d.length }); if (r) { delete drafts[s.id]; render(); if (start < s.plannedStart || start >= s.plannedEnd) toast(`Saved, but ${clock(start)} is outside the event's hours. Check it.`); } };
-        return h('li', { class: 'fill' }, h('button', { onclick: () => show(s.id) }, h('strong', {}, title(s)), h('span', { class: 'small muted' }, ` ${date(s.start)}, ${span(s.start, s.end)}${filled.has(`${s.name}|${s.kind}`) ? ' (time set on another session)' : ''}`)),
-          h('input', { id: `t-${s.id}`, type: 'time', 'aria-label': `Start time for ${title(s)}, ${date(s.start)}`, value: d.time ?? '', oninput: (e) => { d.time = e.target.value; } }),
-          h('input', { id: `l-${s.id}`, type: 'number', min: 1, inputmode: 'numeric', placeholder: 'min', 'aria-label': 'Length in minutes', value: d.length ?? '', oninput: (e) => { d.length = e.target.value; } }),
-          h('button', { class: 'btn main', onclick: save }, 'Save')); }))),
+      : h('p', { class: 'empty' }, 'No times are set yet. To add one, open an event in Schedule and choose Add our slot. The next performances will then show here with one-tap delay buttons.')),
     drawRoster(),
   ];
 }
@@ -488,7 +451,7 @@ function signIn() {
 }
 
 // ---------- drawing ----------
-const TABS = { now: ['Now', drawNow], schedule: ['Schedule', drawSchedule], mine: ['My events', drawMine], deadlines: ['Deadlines', drawDeadlines], admin: ['Admin', drawAdmin] };
+const TABS = { now: ['Now', drawNow], schedule: ['Schedule', drawSchedule], admin: ['Admin', drawAdmin] };
 const busyTyping = (root) => { const a = document.activeElement; return root.contains(a) && (a.matches('input:not([type=search]):not([type=checkbox]):not([type=file]), textarea')) || (root === sheet && !!editing); };
 let waiting = false;
 function render() {
@@ -497,9 +460,8 @@ function render() {
   waiting = false;
   const active = document.activeElement?.id, pos = document.activeElement?.selectionStart;
   $('team').textContent = `${live.team} at IICM 9.0`;
-  const bad = myClashes().filter((c) => c.kind === 'clash').length;
   const picking = me && picks;
-  $('tabs').replaceChildren(...Object.entries(picking ? {} : TABS).filter(([k]) => k !== 'admin' || isAdmin()).map(([k, [label]]) => h('button', { 'aria-current': k === tab && 'page', onclick: () => { document.activeElement?.blur(); tab = k; history.replaceState(null, '', `${location.search}#${k}`); render(); scrollTo(0, 0); } }, label, k === 'mine' && bad ? h('span', { class: 'count', 'aria-label': `${bad} clashes` }, bad) : null)));
+  $('tabs').replaceChildren(...Object.entries(picking ? {} : TABS).filter(([k]) => k !== 'admin' || isAdmin()).map(([k, [label]]) => h('button', { 'aria-current': k === tab && 'page', onclick: () => { document.activeElement?.blur(); tab = k; history.replaceState(null, '', `${location.search}#${k}`); render(); scrollTo(0, 0); } }, label)));
   main.replaceChildren(...(picking ? drawPicker() : TABS[tab][1]()).flat(3).filter(Boolean));
   if (active && document.activeElement?.id !== active) { const el = $(active); if (el && main.contains(el)) { el.focus({ preventScroll: true }); try { if (pos != null) el.setSelectionRange(pos, pos); } catch { /* not a text field */ } } }
 }
