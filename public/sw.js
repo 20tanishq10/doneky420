@@ -14,3 +14,18 @@ self.addEventListener('fetch', (e) => {
     return r;
   }).catch(() => caches.match(path)));
 });
+
+// Notifications sent by the server, shown even when the app is closed.
+self.addEventListener('push', (e) => {
+  let n = {}; try { n = e.data.json(); } catch { /* show the plain fallback */ }
+  e.waitUntil(self.registration.showNotification(n.title ?? 'IICM schedule', { body: n.body ?? 'Open the app for the latest times.', tag: n.tag, renotify: !!n.tag, icon: '/icon-512.png', data: { open: n.open } }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const { open } = e.notification.data ?? {};
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(async ([page]) => {
+    if (!page) return self.clients.openWindow(open ? `/?open=${encodeURIComponent(open)}` : '/');
+    if (open) page.postMessage({ open });
+    return page.focus();
+  }));
+});

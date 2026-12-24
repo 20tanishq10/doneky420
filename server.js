@@ -6,11 +6,12 @@ import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { openStore } from './store.js';
+import { deviceId, readSubscription, startNotifier } from './notify.js';
 import { loadSlots, mergeSessions } from './slots.js';
 import { clock, date } from './public/logic.js';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
-const { PORT = 3000, ADMIN_CODE, DATABASE_URL, STATE_FILE = join(root, 'data/state.json'), TEAM_NAME = 'IIT Roorkee' } = process.env;
+const { PORT = 3000, ADMIN_CODE, DATABASE_URL, STATE_FILE = join(root, 'data/state.json'), TEAM_NAME = 'IIT Roorkee', RENDER_EXTERNAL_URL } = process.env;
 if (!ADMIN_CODE || ADMIN_CODE.length < 8) {
   console.error('Set ADMIN_CODE (8 or more characters) in .env or the host\'s environment settings.');
   process.exit(1);
@@ -23,6 +24,12 @@ const eventNames = new Set([...schedule.sessions.map((s) => s.name), ...schedule
 const store = await openStore({ databaseUrl: DATABASE_URL, file: STATE_FILE });
 if (!store.get().secret) await store.change((doc) => { doc.secret = randomBytes(32).toString('hex'); });
 if (loadSlots(structuredClone(store.get()), ourSlots.slots)) await store.change((doc) => { loadSlots(doc, ourSlots.slots); });
+const notifier = await startNotifier({ store, sessions: schedule.sessions, contact: RENDER_EXTERNAL_URL ?? 'https://iicm-schedule.onrender.com' });
+// A free Render server sleeps after 15 quiet minutes and would miss reminders, so it visits itself until the festival ends.
+if (RENDER_EXTERNAL_URL) {
+  const over = Math.max(...schedule.sessions.map((s) => s.end));
+  setInterval(() => { if (Date.now() < over) fetch(`${RENDER_EXTERNAL_URL}/health`).catch(() => {}); }, 10 * 60_000).unref();
+}
 
 class Refused extends Error { constructor(status, message) { super(message); this.status = status; } }
 
@@ -120,6 +127,8 @@ const fresh = (current, rev) => {
 };
 const slotTitle = (slot) => `${sessions.get(slot.sessionId).name}${sessions.get(slot.sessionId).kind === 'practice' ? ' practice' : ''}${slot.label ? ` (${slot.label})` : ''}`;
 const effective = (doc, slot) => slot.start + ((slot.delay ?? 0) + (doc.sessions[slot.sessionId]?.delay ?? 0)) * 60_000;
+/** A changed phone number or a removal signs the person out, so their devices stop getting notifications too. */
+const forgetDevices = (doc, person) => { for (const [id, d] of Object.entries(doc.devices)) if (d.person === person) delete doc.devices[id]; };
 
 const operations = {
   'slot.save'(doc, b) {
@@ -196,6 +205,7 @@ const operations = {
     const name = text(b.name, 80);
     if (!name || !/^\d{8}$/.test(b.id)) throw new Refused(400, 'Enter a name and an 8-digit enrollment number.');
     const old = doc.people[b.id];
+    forgetDevices(doc, b.id);
     doc.people[b.id] = { events: [], confirmedAt: null, ...old, name, salt: b.salt, hash: b.hash };
     return { message: null, updated: old ? 1 : 0 };
   },
@@ -207,6 +217,7 @@ const operations = {
   'person.remove'(doc, b) {
     if (!Object.hasOwn(doc.people, String(b.id))) throw new Refused(409, 'That person is no longer on the list.');
     delete doc.people[b.id];
+    forgetDevices(doc, b.id);
     return { message: null };
   },
 };
@@ -252,6 +263,27 @@ async function handle(req, res) {
     await store.change((doc) => { const p = doc.people[viewer.id]; if (!p) throw new Refused(401, 'Please sign in.'); p.events = events; p.confirmedAt = Date.now(); });
     return json(req, res, 200, describe({ id: viewer.id, person: personById(viewer.id) }));
   }
+  if (route === 'GET /api/push') return json(req, res, 200, { key: notifier.key });
+  if (route === 'POST /api/push') {
+    const b = await readBody(req), device = readSubscription(b.subscription);
+    if (!device) throw new Refused(400, 'This browser cannot receive notifications from the app.');
+    const id = deviceId(device.endpoint), person = viewer.person ? viewer.id : null;
+    if (b.first) {
+      try { await notifier.deliver(device, { title: 'Notifications are on', body: 'You will hear from us 1 hour and 15 minutes before each slot, and when a time changes.', tag: 'welcome' }, 600); }
+      catch (e) { console.error('first notification:', e.statusCode ?? e.message); throw new Refused(502, 'Your phone\'s notification service did not accept this. Please try again.'); }
+    }
+    const next = { ...device, person, all: b.all === true }, old = store.get().devices[id];
+    if (!old || old.person !== next.person || old.all !== next.all) await store.change((doc) => {
+      if (!doc.devices[id] && Object.values(doc.devices).filter((d) => d.person === person).length >= 20) throw new Refused(400, 'Notifications are already on for too many devices.');
+      doc.devices[id] = next;
+    });
+    return json(req, res, 200, {});
+  }
+  if (route === 'POST /api/push/off') {
+    const id = deviceId((await readBody(req)).endpoint);
+    if (Object.hasOwn(store.get().devices, id)) await store.change((doc) => { delete doc.devices[id]; });
+    return json(req, res, 200, {});
+  }
   if (route === 'GET /api/schedule') return json(req, res, 200, schedule);
   if (route === 'GET /api/stream') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache, no-transform', 'x-accel-buffering': 'no' });
@@ -281,6 +313,11 @@ async function handle(req, res) {
       return r;
     });
     if (result.message) broadcast();
+    // Going on stage and finishing show live in the app, but are not worth buzzing everyone's phone.
+    if (result.message && !(body.op === 'slot.status' && ['live', 'done'].includes(body.status))) {
+      const part = body.op === 'session.update' ? ['delay', 'note', 'status'].filter((k) => body[k] !== undefined).join('-') : 'slot';
+      notifier.changed(`${result.id ?? result.sessionId}-${part}`, result.sessionId, sessions.get(result.sessionId).name, result.message, personFrom(req)?.id);
+    }
     return json(req, res, 200, { ...result, state: publicState() });
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') throw new Refused(404, 'Not found.');

@@ -119,6 +119,72 @@ async function change(op, body, undo) {
   } catch (e) { toast(e.message, { bad: true }); if (sheet.open) drawSheet(); }
 }
 
+// ---------- notifications ----------
+const canNotify = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const onApple = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let alerts = keep.read('alerts', { on: false, all: false, later: false }), alertsBusy = false, alertsNote = '';
+const setAlerts = (next) => { alerts = { ...alerts, ...next }; keep.write('alerts', alerts); };
+const alertsOn = () => canNotify && alerts.on && Notification.permission === 'granted';
+async function subscribeDevice(fresh) {
+  const worker = await navigator.serviceWorker.ready;
+  const old = await worker.pushManager.getSubscription();
+  if (old && !fresh) return old;
+  await old?.unsubscribe();
+  const r = await fetch('/api/push', { headers: admin ? { authorization: `Bearer ${admin.token}` } : {} });
+  if (!r.ok) throw new Error('Could not reach the server. Try again.');
+  const key = atob((await r.json()).key.replace(/-/g, '+').replace(/_/g, '/'));
+  return worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(key, (c) => c.charCodeAt(0)) });
+}
+async function alertsStep(work) {
+  if (alertsBusy) return;
+  alertsBusy = true; alertsNote = '';
+  // Asking for permission has to happen straight from the tap, so nothing may be awaited before it.
+  const running = work(); render();
+  try { await running; } catch (e) { alertsNote = e.message; }
+  alertsBusy = false; render();
+}
+const turnOnAlerts = () => alertsStep(async () => {
+  if (pretend) throw new Error('Notifications are off while previewing another time.');
+  const answer = await Notification.requestPermission();
+  if (answer !== 'granted') throw new Error(answer === 'denied' ? 'Notifications are blocked for this app. Allow them in your phone or browser settings, then try again.' : 'Your phone did not get permission to show notifications. Try again and choose Allow.');
+  const all = !mine.size;
+  await post('/api/push', { subscription: await subscribeDevice(true), all, first: true });
+  setAlerts({ on: true, all });
+});
+const turnOffAlerts = async () => {
+  const sub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
+  if (sub) { await post('/api/push/off', { endpoint: sub.endpoint }); await sub.unsubscribe(); }
+  setAlerts({ on: false, later: true });
+};
+const alertsFor = (all) => alertsStep(async () => { await post('/api/push', { subscription: await subscribeDevice(), all }); setAlerts({ all }); });
+/** Keeps the server's record right after a sign-in, or if the browser replaced its subscription. */
+async function syncAlerts() {
+  if (!alertsOn() || pretend) return;
+  try { await post('/api/push', { subscription: await subscribeDevice(), all: alerts.all }); } catch { /* tried again next time the app opens */ }
+}
+function alertsCard(top) {
+  const on = alertsOn();
+  if (top === (on || alerts.later)) return null;
+  const card = (...kids) => h('section', { class: top ? 'alerts' : '' }, h('h2', {}, on ? 'Notifications are on' : 'Get notified on this device'), kids, h('p', { class: 'err', role: 'alert' }, alertsNote));
+  const later = top && h('button', { class: 'btn plain', onclick: () => { setAlerts({ later: true }); render(); } }, 'Not now');
+  const what = 'An alert 1 hour and 15 minutes before each slot, and whenever a time changes, even when the app is closed.';
+  if (!canNotify) return card(h('p', { class: 'muted' }, onApple ? `${what} On an iPhone or iPad, first add this app to your Home Screen: tap Share, then Add to Home Screen. Open it from there and come back to this page.` : 'This browser cannot show notifications. Open the app in Chrome, Edge, Firefox or Safari.'), later && h('div', { class: 'btns' }, later));
+  if (!on) return card(h('p', { class: 'muted' }, what), h('div', { class: 'btns' }, h('button', { class: 'btn main', disabled: alertsBusy, onclick: turnOnAlerts }, alertsBusy ? 'Turning on…' : 'Turn on notifications'), later));
+  return card(h('p', { class: 'muted' }, mine.size && !alerts.all ? 'For the events you are in.' : 'For the whole contingent.'),
+    h('div', { class: 'btns' }, mine.size ? [toggle('My events', !alerts.all, () => alertsFor(false)), toggle('Whole contingent', alerts.all, () => alertsFor(true))] : null,
+      h('button', { class: 'btn plain', disabled: alertsBusy, onclick: () => alertsStep(turnOffAlerts) }, 'Turn off')));
+}
+/** Opens the event a notification was about. */
+let wantOpen = new URLSearchParams(location.search).get('open');
+function openWanted() {
+  if (!wantOpen || !view || signedOut || picks) return;
+  const id = wantOpen; wantOpen = null;
+  const rest = new URLSearchParams(location.search); rest.delete('open');
+  history.replaceState(null, '', `${location.pathname}${rest.size ? `?${rest}` : ''}${location.hash}`);
+  show(id);
+}
+if (canNotify) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.open) { wantOpen = e.data.open; openWanted(); } });
+
 // ---------- pieces ----------
 function toast(message, { undo, share, open, stay } = {}) {
   const el = h('div', { class: 'toast' }, h('span', {}, message), h('div', {},
@@ -170,6 +236,7 @@ function drawNow() {
   const out = [hero(next[0], t)];
   if (mine.size) out.push(h('div', { class: 'filters', role: 'group', 'aria-label': 'Whose performances' },
     toggle('My events', scope === 'mine', () => { scope = 'mine'; render(); }), toggle('Whole contingent', scope === 'all', () => { scope = 'all'; render(); })));
+  out.push(alertsCard(true));
   const found = myClashes();
   if (found.length) out.push(h('section', {}, found.map(clashNote)));
   const change = () => h('button', { class: 'btn', onclick: () => { picks = new Set(mine); render(); scrollTo(0, 0); } }, mine.size ? 'Change my events' : 'Choose my events');
@@ -186,6 +253,7 @@ function drawNow() {
   if (me && mine.size) out.push(h('section', {}, h('h2', {}, 'You are in'), h('p', { style: { marginBottom: '12px' } }, [...mine].join(', ')), change()));
   if (live.log.length) out.push(h('section', {}, h('h2', {}, 'Latest changes'), h('ul', { class: 'list' }, live.log.slice(0, 12).map((l) => h('li', {},
     h('button', { class: 'row', onclick: () => show(l.sessionId) }, h('span', { class: 'time muted small' }, dayOf(l.at) === dayOf(Date.now()) ? clock(l.at) : date(l.at)), h('span', { style: { gridColumn: '2 / -1' } }, l.text)))))));
+  out.push(alertsCard(false));
   out.push(h('section', { class: 'account' }, me ? h('p', { class: 'small muted' }, `Signed in as ${me.name}. `, h('button', { class: 'btn plain', onclick: signOut }, 'Sign out')) : null,
     me?.admin && !admin ? null : admin ? h('p', { class: 'small muted' }, `Passcode admin: ${admin.name}. `, h('button', { class: 'btn plain', onclick: () => { admin = null; roster = null; keep.write('admin', null); if (tab === 'admin' && !isAdmin()) tab = 'now'; me ? render() : signOut(); } }, 'Leave admin'))
       : null));
@@ -314,7 +382,7 @@ function showSignIn() {
     h('p', { style: { marginTop: '28px' } }, h('button', { class: 'btn plain small', onclick: signIn }, 'Use admin passcode'))));
 }
 async function signOut() {
-  try { await post('/api/signout', {}); } catch (e) { return toast(e.message); }
+  try { if (alertsOn()) await turnOffAlerts(); await post('/api/signout', {}); } catch (e) { return toast(e.message); }
   if (admin) { me = null; await refresh(); } else showSignIn();
 }
 
@@ -493,6 +561,7 @@ async function start() {
     if (signedOut) return;
     if (!view) throw 0;
     if (!source || source.readyState === 2) connect();
+    openWanted(); syncAlerts();
   } catch (e) { if (e) console.error(e); main.replaceChildren(h('p', { class: 'empty' }, 'The schedule could not be loaded. Check your connection. '), h('button', { class: 'btn', style: { marginLeft: '16px' }, onclick: () => location.reload() }, 'Try again')); }
 }
 if (!pretend && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});

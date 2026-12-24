@@ -85,6 +85,19 @@ test('two people saving at once are both kept', async () => {
   await Promise.all(cookies.map((cookie) => fetch(url + '/api/me/events', { method: 'POST', headers: { cookie }, body: '{"events":["Band"]}' })));
   const all = await (await get('/api/admin/people')).json(); assert.equal(all.filter((p) => p.name.startsWith('Person') && p.confirmed && p.events[0] === 'Band').length, 4);
 });
+test('notifications need a sign-in and a real push address', async () => {
+  assert.equal((await fetch(url + '/api/push')).status, 401); assert.equal((await fetch(url + '/api/push', { method: 'POST', body: '{}' })).status, 401);
+  assert.match((await (await get('/api/push')).json()).key, /^[\w-]{87}$/);
+  const keys = { p256dh: Buffer.alloc(65, 4).toString('base64url'), auth: Buffer.alloc(16, 1).toString('base64url') }, endpoint = 'https://fcm.googleapis.com/fcm/send/test';
+  assert.equal((await post('/api/push', { subscription: { endpoint: 'https://localhost/x', keys } }))[0], 400);
+  const cookie = (await signIn('10000001', '9000000009')).headers.get('set-cookie').split(';')[0];
+  const save = () => fetch(url + '/api/push', { method: 'POST', headers: { cookie }, body: JSON.stringify({ subscription: { endpoint, keys }, all: false }) });
+  const devices = () => Object.values(JSON.parse(readFileSync(file)).devices);
+  assert.equal((await save()).status, 200); assert.deepEqual(devices().map((d) => [d.person, d.all]), [['10000001', false]]);
+  const state = await (await get('/api/state', { cookie })).text(); assert.ok(!/fcm|pushKeys|privateKey|devices/.test(state));
+  await fetch(url + '/api/push/off', { method: 'POST', headers: { cookie }, body: JSON.stringify({ endpoint }) }); assert.equal(devices().length, 0);
+  await save(); await post('/api/admin', { op: 'person.save', id: '10000001', name: 'Asha Rao', phone: '9000000009' }); assert.equal(devices().length, 0);
+});
 test('bad input is refused and private files are not served', async () => {
   assert.equal((await post('/api/admin', { op: 'slot.save', sessionId: band, start: 5 }))[0], 400);
   assert.equal((await post('/api/admin', { op: 'constructor' }))[0], 400);

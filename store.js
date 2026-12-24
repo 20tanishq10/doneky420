@@ -2,7 +2,7 @@
 import { readFile, writeFile, rename, mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
-const EMPTY = { version: 0, sessions: {}, slots: {}, loaded: {}, people: {}, log: [], secret: '' };
+const EMPTY = { version: 0, sessions: {}, slots: {}, loaded: {}, devices: {}, reminded: {}, people: {}, log: [], secret: '' };
 
 export async function openStore({ databaseUrl, file }) {
   const backend = databaseUrl ? await postgres(databaseUrl) : localFile(file);
