@@ -1,0 +1,478 @@
+{
+ "sessions": [
+  {
+   "id": "just-duet-practice-d1-1",
+   "name": "Just Duet",
+   "kind": "practice",
+   "group": "Dance",
+   "day": 1,
+   "venues": [
+    "OAT"
+   ],
+   "start": 1798252200000,
+   "end": 1798263960000,
+   "check": "This session is only in the organisers' slotting sheet, not in their main schedule."
+  },
+  {
+   "id": "mime-practice-d1-1",
+   "name": "Mime",
+   "kind": "practice",
+   "group": "Theatre",
+   "day": 1,
+   "venues": [
+    "Auditorium"
+   ],
+   "start": 1798248600000,
+   "end": 1798263720000,
+   "check": "This session is only in the organisers' slotting sheet, not in their main schedule."
+  },
+  {
+   "id": "group-dance-event-d1-1",
+   "name": "Group Dance",
+   "kind": "event",
+   "group": "Dance",
+   "day": 1,
+   "venues": [
+    "Stage (Football)"
+   ],
+   "start": 1798273800000,
+   "end": 1798303560000,
+   "check": "The organisers' main schedule says 5 pm to 12 am."
+  },
+  {
+   "id": "just-duet-event-d2-1",
+   "name": "Just Duet",
+   "kind": "event",
+   "group": "Dance",
+   "day": 2,
+   "venues": [
+    "OAT"
+   ],
+   "start": 1798338600000,
+   "end": 1798352280000,
+   "check": "This session is only in the organisers' slotting sheet, not in their main schedule."
+  },
+  {
+   "id": "fashion-show-practice-d2-1",
+   "name": "Fashion Show",
+   "kind": "practice",
+   "group": "Fashion",
+   "day": 2,
+   "venues": [
+    "Stage (Football)"
+   ],
+   "start": 1798356600000,
+   "end": 1798388880000,
+   "check": "The organisers' main schedule says 10 am to 8 pm."
+  },
+  {
+   "id": "just-duet-event-d3-1",
+   "name": "Just Duet",
+   "kind": "event",
+   "group": "Dance",
+   "day": 3,
+   "venues": [
+    "OAT"
+   ],
+   "start": 1798421400000,
+   "end": 1798440480000,
+   "check": "The organisers' main schedule says 4 pm to 1 am."
+  },
+  {
+   "id": "group-dance-event-d0-1",
+   "name": "Group Dance",
+   "kind": "event",
+   "group": "Dance",
+   "day": 0,
+   "venues": [
+    "Stage (Football)"
+   ],
+   "start": 1798198200000,
+   "end": 1798223400000,
+   "check": "The organisers' slotting sheet has this on 26 Dec only."
+  },
+  {
+   "id": "mime-practice-d0-1",
+   "name": "Mime",
+   "kind": "practice",
+   "group": "Theatre",
+   "day": 0,
+   "venues": [
+    "Auditorium"
+   ],
+   "start": 1798216200000,
+   "end": 1798227000000,
+   "check": "The organisers' slotting sheet has this on 26 Dec only."
+  },
+  {
+   "id": "group-dance-practice-d1-1",
+   "name": "Group Dance",
+   "kind": "practice",
+   "group": "Dance",
+   "day": 1,
+   "venues": [
+    "Stage (Football)"
+   ],
+   "start": 1798252200000,
+   "end": 1798281000000,
+   "check": "The organisers' slotting sheet has this on 25 Dec only."
+  },
+  {
+   "id": "just-duet-practice-d2-1",
+   "name": "Just Duet",
+   "kind": "practice",
+   "group": "Dance",
+   "day": 2,
+   "venues": [
+    "OAT"
+   ],
+   "start": 1798349400000,
+   "end": 1798385400000,
+   "check": "The organisers' slotting sheet has this on 25 and 26 Dec only."
+  }
+ ],
+ "slots": [
+  {
+   "id": "group-dance-practice-d0-1-a",
+   "sessionId": "group-dance-practice-d0-1",
+   "start": 1798175640000,
+   "length": 15,
+   "label": "",
+   "venue": "",
+   "note": ""
+  },
+  {
+   "id": "solo-singing-event-d0-1-b",
+   "sessionId": "solo-singing-event-d0-1",
+   "start": 1798179480000,
+   "length": 7,
+   "label": "Team B",
+   "venue": "",
+   "note": ""
+  },
+  {
+   "id": "solo-singing-event-d0-1-a",
+   "sessionId": "solo-singing-event-d0-1",
+   "start": 1798194120000,
+   "length": 7,
+   "label": "Team A",
+   "venue": "",
+   "note": ""
+  },
+  {
+   "id": "stage-play-practice-d0-1-a",
+   "sessionId": "stage-play-practice-d0-1",
+   "start": 1798201800000,
+   "length": 30,
+   "label": "",
+   "venue": "",
+   "note": ""
+  },
+  {
+   "id": "just-duet-practice-d1-1-a",
+   "sessionId": "just-duet-practice-d1-1",
+   "start": 1798257300000,
+   "length": 15,
+   "label": "",
+   "venue": "",
+   "note": ""
+  },
+  {
+   "id": "mixology-event-d1-1-a",
+   "sessionId": "mixology-event-d1-1",
+   "start": 1798259400000,
+   "length": 60,
+   "label": "",
+   "venue": "",
+   "note": ""
+  },
+  {
+   "id": "mushaira-event-d1-1-b",
+   "sessionId": "mushaira-event-d1-1",
+   "start": 1798260720000,
+   "length": 8,
+   "label": "Team B",
+   "venue": "",
+   "note": "Approximate time: we are number 10, in the 9:10 am to 11:10 am block, at 8 min a team."
+  },
+  {
+   "id": "mono-act-event-d1-1-b",
+   "sessionId": "mono-act-event-d1-1",
+   "start": 1798262100000,
+   "length": 13,
+   "label": "Team B",
+   "venue": "",
+   "note": ""
+  },
+  {
+   "id": "mime-practice-d1-1-a",
+   "sessionId": "mime-practice-d1-1",
+   "start": 1798263120000,
+   "length": 10,
+   "label": "",
+   "venue": "",
+   "note": ""
+  },
+  {
+   "id": "mushaira-event-d1-1-a",
+   "sessionId": "mushaira-event-d1-1",
+   "start": 1798263600000,
+   "length": 8,
+   "label": "Team A",
+   "venue": "",
+   "note": "Approximate time: we are number 16, in the 11:10 am to 1:10 pm block, at 8 min a team."
+  },
+  {
+   "id": "street-play-event-d1-1-a",
+   "sessionId": "street-play-event-d1-1",
+   "start": 1798272000000,
+   "length": 30,
+   "label": "",
+   "venue": "",
+   "note": ""
+  },
+  {
+   "id": "group-dance-event-d1-1-a",
+   "sessionId": "group-dance-event-d1-1",
+   "start": 1798273800000,
+   "length": 15,
+   "label": "",
+   "venue": "",
+   "note": ""
+  },
+  {
+   "id": "mono-act-event-d1-1-a",
+   "sessionId": "mono-act-event-d1-1",
+   "start": 1798275600000,
+   "length": 13,
+   "label": "Team A",
+   "venue": "",
+   "note": ""
+  },
+  {
+   "id": "pair-on-stage-event-d1-1-a",
+   "sessionId": "pair-on-stage-event-d1-1",
+   "start": 1798285500000,
+   "length": 10,
+   "label": "",
+   "venue": "",
+   "note": ""
+  },
+  {
+   "id": "mime-event-d1-1-a",
+   "sessionId": "mime-event-d1-1",
+   "start": 1798309800000,
+   "length": 12,
+   "label": "",
+   "venue": "",
+   "note": ""
+  },
+  {
+   "id": "english-poetry-slam-event-d2-1-a",
+   "sessionId": "english-poetry-slam-event-d2-1",
+   "start": 1798343760000,
+   "length": 8,
+   "label": "Team A",
+   "venue": "",
+   "note": "Approximate time: we are number 3, in the 9:10 am to 11:10 am block, at 8 min a team."
+  },
+  {
+   "id": "stage-play-event-d2-1-a",
+   "sessionId": "stage-play-event-d2-1",
+   "start": 1798348200000,
+   "length": 75,
+   "label": "",
+   "venue": "",
+   "note": ""
+  },
+  {
+   "id": "stand-up-event-d2-1-c",
+   "sessionId": "stand-up-event-d2-1",
+   "start": 1798348200000,
+   "length": 8,
+   "label": "Team C",
+   "venue": "",
+   "note": ""
+  },
+  {
+   "id": "just-duet-event-d2-1-b",
+   "sessionId": "just-duet-event-d2-1",
+   "start": 1798351200000,
+   "length": 8,
+   "label": "Team B",
+   "venue": "",
+   "note": ""
+  },
+  {
+   "id": "tag-team-event-d2-3-a",
+   "sessionId": "tag-team-event-d2-3",
+   "start": 1798363800000,
+   "length": 60,
+   "label": "",
+   "venue": "",
+   "note": ""
+  },
+  {
+   "id": "english-poetry-slam-event-d2-1-b",
+   "sessionId": "english-poetry-slam-event-d2-1",
+   "start": 1798366080000,
+   "length": 8,
+   "label": "Team B",
+   "venue": "",
+   "note": "Approximate time: we are number 42, in the 2:10 pm to 4:18 pm block, at 8 min a team."
+  },
+  {
+   "id": "stand-up-event-d2-1-a",
+   "sessionId": "stand-up-event-d2-1",
+   "start": 1798375800000,
+   "length": 8,
+   "label": "Team A",
+   "venue": "",
+   "note": ""
+  },
+  {
+   "id": "fashion-show-practice-d2-1-a",
+   "sessionId": "fashion-show-practice-d2-1",
+   "start": 1798387800000,
+   "length": 18,
+   "label": "",
+   "venue": "",
+   "note": ""
+  },
+  {
+   "id": "stand-up-event-d2-1-b",
+   "sessionId": "stand-up-event-d2-1",
+   "start": 1798389000000,
+   "length": 8,
+   "label": "Team B",
+   "venue": "",
+   "note": ""
+  },
+  {
+   "id": "jam-event-d3-1-b",
+   "sessionId": "jam-event-d3-1",
+   "start": 1798434600000,
+   "length": 20,
+   "label": "Team B, Panel 4",
+   "venue": "A11 1A",
+   "note": ""
+  },
+  {
+   "id": "just-duet-event-d3-1-a",
+   "sessionId": "just-duet-event-d3-1",
+   "start": 1798438200000,
+   "length": 8,
+   "label": "Team A",
+   "venue": "",
+   "note": ""
+  },
+  {
+   "id": "improv-event-d3-1-a",
+   "sessionId": "improv-event-d3-1",
+   "start": 1798440600000,
+   "length": 8,
+   "label": "Team A",
+   "venue": "",
+   "note": ""
+  },
+  {
+   "id": "jam-event-d3-1-e",
+   "sessionId": "jam-event-d3-1",
+   "start": 1798449000000,
+   "length": 20,
+   "label": "Team E, Panel 13",
+   "venue": "A11 1A",
+   "note": ""
+  },
+  {
+   "id": "jam-event-d3-1-a",
+   "sessionId": "jam-event-d3-1",
+   "start": 1798449000000,
+   "length": 20,
+   "label": "Team A, Panel 13",
+   "venue": "A11 1A",
+   "note": ""
+  },
+  {
+   "id": "hindi-poetry-slam-event-d3-1-a",
+   "sessionId": "hindi-poetry-slam-event-d3-1",
+   "start": 1798449600000,
+   "length": 8,
+   "label": "Team A",
+   "venue": "",
+   "note": "Approximate time: we are number 36, in the 2:10 pm to 4:18 pm block, at 8 min a team."
+  },
+  {
+   "id": "jam-event-d3-1-d",
+   "sessionId": "jam-event-d3-1",
+   "start": 1798450200000,
+   "length": 20,
+   "label": "Team D, Panel 14",
+   "venue": "A11 1A",
+   "note": ""
+  },
+  {
+   "id": "jam-event-d3-1-c",
+   "sessionId": "jam-event-d3-1",
+   "start": 1798450200000,
+   "length": 20,
+   "label": "Team C, Panel 14",
+   "venue": "A11 1A",
+   "note": ""
+  },
+  {
+   "id": "hindi-poetry-slam-event-d3-1-b",
+   "sessionId": "hindi-poetry-slam-event-d3-1",
+   "start": 1798451040000,
+   "length": 8,
+   "label": "Team B",
+   "venue": "",
+   "note": "Approximate time: we are number 39, in the 2:10 pm to 4:18 pm block, at 8 min a team."
+  },
+  {
+   "id": "cook-off-event-d3-3-a",
+   "sessionId": "cook-off-event-d3-3",
+   "start": 1798457400000,
+   "length": 120,
+   "label": "",
+   "venue": "",
+   "note": ""
+  },
+  {
+   "id": "improv-event-d3-1-b",
+   "sessionId": "improv-event-d3-1",
+   "start": 1798459800000,
+   "length": 8,
+   "label": "Team B",
+   "venue": "",
+   "note": ""
+  },
+  {
+   "id": "fashion-show-event-d3-1-a",
+   "sessionId": "fashion-show-event-d3-1",
+   "start": 1798460400000,
+   "length": 18,
+   "label": "",
+   "venue": "",
+   "note": ""
+  },
+  {
+   "id": "classical-solo-event-d4-1-b",
+   "sessionId": "classical-solo-event-d4-1",
+   "start": 1798528320000,
+   "length": 7,
+   "label": "Team B",
+   "venue": "",
+   "note": ""
+  },
+  {
+   "id": "classical-solo-event-d4-1-a",
+   "sessionId": "classical-solo-event-d4-1",
+   "start": 1798538160000,
+   "length": 7,
+   "label": "Team A",
+   "venue": "",
+   "note": ""
+  }
+ ]
+}

@@ -6,6 +6,7 @@ import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { openStore } from './store.js';
+import { loadSlots, mergeSessions } from './slots.js';
 import { clock, date } from './public/logic.js';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
@@ -15,10 +16,13 @@ if (!ADMIN_CODE || ADMIN_CODE.length < 8) {
   process.exit(1);
 }
 const schedule = JSON.parse(await readFile(join(root, 'data/schedule.json'), 'utf8'));
+const ourSlots = JSON.parse(await readFile(join(root, 'data/slots.json'), 'utf8'));
+schedule.sessions = mergeSessions(schedule.sessions, ourSlots.sessions);
 const sessions = new Map(schedule.sessions.map((s) => [s.id, s]));
 const eventNames = new Set([...schedule.sessions.map((s) => s.name), ...schedule.deadlines.map((d) => d.event)]);
 const store = await openStore({ databaseUrl: DATABASE_URL, file: STATE_FILE });
 if (!store.get().secret) await store.change((doc) => { doc.secret = randomBytes(32).toString('hex'); });
+if (loadSlots(structuredClone(store.get()), ourSlots.slots)) await store.change((doc) => { loadSlots(doc, ourSlots.slots); });
 
 class Refused extends Error { constructor(status, message) { super(message); this.status = status; } }
 

@@ -35,7 +35,7 @@ test('save, delay, conflict and live push', async () => {
 });
 test('two different changes at once are both kept', async () => {
   const r = await Promise.all([1, 2, 3, 4].map((n) => post('/api/admin', { op: 'slot.save', sessionId: band, start: start + n * 60000, label: `T${n}` })));
-  assert.ok(r.every(([s]) => s === 200)); assert.equal(Object.keys((await (await get('/api/state')).json()).slots).length, 5);
+  assert.ok(r.every(([s]) => s === 200)); const { slots } = await (await get('/api/state')).json(); assert.equal(Object.values(slots).filter((s) => s.sessionId === band).length, 5);
 });
 const signIn = (enrollment, phone) => fetch(url + '/api/signin', { method: 'POST', body: JSON.stringify({ enrollment, phone }) });
 test('nothing is visible without signing in', async () => {

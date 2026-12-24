@@ -8,6 +8,7 @@ Shows every event, our performance time inside it, a countdown, delays and clash
 - **Admins:** Admin > Participants > Make admin. The passcode (`ADMIN_CODE`) is for setting up the first admin and as a backup.
 - **Preview another moment:** http://localhost:3000/?now=2026-12-27T14:00 (this computer only)
 - **Revised sheet from the organisers:** `pip install openpyxl`, then `python scripts/import_schedule.py "<sheet>.xlsx"`. Slots already entered stay attached to their events, as long as the event keeps its name and day.
+- **Our times:** `python scripts/import_slots.py "<slotting sheet>.xlsx"` writes `data/slots.json`, which the server loads when it starts. Delays, edits and removals made in the app are kept, unless a newer sheet changes that same slot. Run it again after importing a revised main schedule.
 - **Tests:** `npm test`
 - **Hosting:** `render.yaml` describes the server and database. Live changes are kept in the database; without `DATABASE_URL` they go to `data/state.json`.
 
