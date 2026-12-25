@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { deviceId, devicesFor, readSubscription, startNotifier, takeReminders } from '../notify.js';
+import { deviceId, devicesFor, readSubscription, startNotifier, takeDeadlineReminders, takeReminders } from '../notify.js';
 
-const { sessions } = JSON.parse(readFileSync(new URL('../data/schedule.json', import.meta.url)));
+const { sessions, deadlines } = JSON.parse(readFileSync(new URL('../data/schedule.json', import.meta.url)));
 const t = (text) => Date.parse(text + ':00+05:30');
 const keys = { p256dh: Buffer.alloc(65, 4).toString('base64url'), auth: Buffer.alloc(16, 1).toString('base64url') };
 const device = (name, person, all = false) => ({ endpoint: `https://fcm.googleapis.com/fcm/send/${name}`, keys, person, all });
@@ -61,4 +61,26 @@ test('sending: reminders, settled changes, and forgetting devices that are gone'
   assert.deepEqual(Object.values(doc.devices).map((d) => d.endpoint.split('/').at(-1)), ['asha']);
   sent.length = 0; for (const m of [5, 10, 15]) n.changed('a-slot', band, 'Band', `delayed by ${m} min`);
   await new Promise((r) => setTimeout(r, 80)); assert.deepEqual(sent.map((s) => s[2]), ['delayed by 15 min']);
+});
+test('each submission is announced once, 3 hours and 1 hour before', () => {
+  const doc = makeDoc([]), take = (time) => takeDeadlineReminders(deadlines, doc, t(time)).map((r) => r.message.title);
+  assert.deepEqual(take('2026-12-25T14:59'), []);
+  assert.deepEqual(take('2026-12-25T15:00'), ['Online Short Filmmaking: submission due in 3 hr']); assert.deepEqual(take('2026-12-25T15:01'), []);
+  assert.deepEqual(take('2026-12-25T17:00'), ['Online Short Filmmaking: submission due in 1 hr']); assert.deepEqual(take('2026-12-25T17:01'), []);
+  assert.deepEqual(take('2026-12-25T18:00'), []);
+  assert.match(takeDeadlineReminders(deadlines, makeDoc([]), t('2026-12-25T21:00'))[0].message.body, /end of today/);
+});
+test('a server that starts late sends one deadline alert, not two', () => {
+  const doc = makeDoc([]), take = (time) => takeDeadlineReminders(deadlines, doc, t(time)).map((r) => r.message.title);
+  assert.deepEqual(take('2026-12-25T17:30'), ['Online Short Filmmaking: submission due in 30 min']); assert.deepEqual(take('2026-12-25T17:31'), []);
+});
+test('over the whole festival every remaining submission gets exactly two alerts, and only to its own people', async () => {
+  let doc = makeDoc([], [device('photo', 'photo'), device('mime', 'vik'), device('lead', 'lead')]); doc.people.photo = { events: ['Street Photo'] };
+  const store = { get: () => doc, change: async (fn) => { const next = structuredClone(doc), r = fn(next); doc = next; return r; } };
+  const sent = [], send = async (sub, body) => { sent.push([sub.endpoint.split('/').at(-1), JSON.parse(body).title]); };
+  const n = await startNotifier({ store, sessions, deadlines, contact: 'https://example.com', send });
+  const from = t('2026-12-25T12:00'); for (let at = from; at < t('2026-12-29T23:59'); at += 5 * 60_000) await n.remind(at);
+  const to = (who) => sent.filter((s) => s[0] === who).map((s) => s[1]);
+  assert.equal(to('lead').length, 2 * deadlines.filter((d) => d.kind === 'due' && d.at > from).length);
+  assert.equal(to('photo').length, 2); assert.ok(to('photo').every((x) => x.startsWith('Street Photo'))); assert.deepEqual(to('mime'), []);
 });

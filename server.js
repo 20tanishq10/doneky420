@@ -24,7 +24,7 @@ const eventNames = new Set([...schedule.sessions.map((s) => s.name), ...schedule
 const store = await openStore({ databaseUrl: DATABASE_URL, file: STATE_FILE });
 if (!store.get().secret) await store.change((doc) => { doc.secret = randomBytes(32).toString('hex'); });
 if (loadSlots(structuredClone(store.get()), ourSlots.slots)) await store.change((doc) => { loadSlots(doc, ourSlots.slots); });
-const notifier = await startNotifier({ store, sessions: schedule.sessions, contact: RENDER_EXTERNAL_URL ?? 'https://iicm-schedule.onrender.com' });
+const notifier = await startNotifier({ store, sessions: schedule.sessions, deadlines: schedule.deadlines, contact: RENDER_EXTERNAL_URL ?? 'https://iicm-schedule.onrender.com' });
 // A free Render server sleeps after 15 quiet minutes and would miss reminders, so it visits itself until the festival ends.
 if (RENDER_EXTERNAL_URL) {
   const over = Math.max(...schedule.sessions.map((s) => s.end));

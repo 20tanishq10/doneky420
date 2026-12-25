@@ -167,7 +167,7 @@ function alertsCard(top) {
   if (top === (on || alerts.later)) return null;
   const card = (...kids) => h('section', { class: top ? 'alerts' : '' }, h('h2', {}, on ? 'Notifications are on' : 'Get notified on this device'), kids, h('p', { class: 'err', role: 'alert' }, alertsNote));
   const later = top && h('button', { class: 'btn plain', onclick: () => { setAlerts({ later: true }); render(); } }, 'Not now');
-  const what = 'An alert 1 hour and 15 minutes before each slot, and whenever a time changes, even when the app is closed.';
+  const what = 'An alert 1 hour and 15 minutes before each slot, 3 hours and 1 hour before each submission deadline, and whenever a time changes, even when the app is closed.';
   if (!canNotify) return card(h('p', { class: 'muted' }, onApple ? `${what} On an iPhone or iPad, first add this app to your Home Screen: tap Share, then Add to Home Screen. Open it from there and come back to this page.` : 'This browser cannot show notifications. Open the app in Chrome, Edge, Firefox or Safari.'), later && h('div', { class: 'btns' }, later));
   if (!on) return card(h('p', { class: 'muted' }, what), h('div', { class: 'btns' }, h('button', { class: 'btn main', disabled: alertsBusy, onclick: turnOnAlerts }, alertsBusy ? 'Turning on…' : 'Turn on notifications'), later));
   return card(h('p', { class: 'muted' }, mine.size && !alerts.all ? 'For the events you are in.' : 'For the whole contingent.'),

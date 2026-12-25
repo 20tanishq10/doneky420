@@ -1,10 +1,12 @@
-// Notifications that reach a phone even when the app is closed: reminders before our slots, and changes made by admins.
+// Notifications that reach a phone even when the app is closed: reminders before our slots and submission deadlines, and changes made by admins.
 import { createHash } from 'node:crypto';
 import { generateVAPIDKeys, sendNotification } from 'web-push';
 import { MIN, HOUR, clock, combine, duration } from './public/logic.js';
 
 /** Reminders go out this many minutes before we go on, or before reporting time if one is set. */
 const LEADS = [15, 60];
+/** And this many minutes before a submission is due. */
+const DUE_LEADS = [60, 180];
 /** Browsers only ever hand out addresses at these companies' push services. Anything else is refused. */
 const SERVICES = /^(fcm\.googleapis\.com|([a-z0-9-]+\.)*push\.apple\.com|([a-z0-9-]+\.)*push\.services\.mozilla\.com|([a-z0-9-]+\.)*notify\.windows\.com)$/;
 
@@ -52,7 +54,20 @@ export function takeReminders(sessions, doc, now) {
   });
 }
 
-export async function startNotifier({ store, sessions, contact, send = sendNotification, settle = 8000, every = 30_000 }) {
+/** The same for submissions: one alert at each lead time. Theme releases are not included. */
+export function takeDeadlineReminders(deadlines, doc, now) {
+  const due = [];
+  for (const d of deadlines) {
+    const left = d.at - now, lead = DUE_LEADS.find((m) => left <= m * MIN), key = (m) => `due:${d.id}|${m}`;
+    if (d.kind !== 'due' || left <= 0 || !lead || doc.reminded[key(lead)] === d.at) continue;
+    for (const m of DUE_LEADS) if (m >= lead) doc.reminded[key(m)] = d.at;
+    due.push({ event: d.event, until: d.at, message: { title: `${d.event}: ${d.what.toLowerCase()} due in ${duration(left)}`,
+      body: `Due by ${d.eod ? 'the end of today' : clock(d.at)}. Ignore this if you have already sent it.`, tag: `due-${d.id}`.slice(0, 200) } });
+  }
+  return due;
+}
+
+export async function startNotifier({ store, sessions, deadlines = [], contact, send = sendNotification, settle = 8000, every = 30_000 }) {
   if (!store.get().pushKeys) await store.change((doc) => { doc.pushKeys = generateVAPIDKeys(); });
   const vapidDetails = { subject: contact, ...store.get().pushKeys };
   const deliver = (device, message, seconds) => send({ endpoint: device.endpoint, keys: device.keys }, JSON.stringify(message), { vapidDetails, TTL: Math.max(60, Math.round(seconds)), urgency: 'high', timeout: 15_000 });
@@ -69,8 +84,9 @@ export async function startNotifier({ store, sessions, contact, send = sendNotif
 
   async function remind(now = Date.now()) {
     // Work it out on a copy first, so the database is written only when something is due.
-    if (!takeReminders(sessions, structuredClone(store.get()), now).length) return;
-    const due = await store.change((doc) => takeReminders(sessions, doc, now));
+    const take = (doc) => [...takeReminders(sessions, doc, now), ...takeDeadlineReminders(deadlines, doc, now)];
+    if (!take(structuredClone(store.get())).length) return;
+    const due = await store.change(take);
     await Promise.all(due.map((r) => tell(devicesFor(store.get(), r.event), r.message, (r.until - now) / 1000)));
   }
 
