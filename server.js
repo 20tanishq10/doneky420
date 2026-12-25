@@ -8,6 +8,7 @@ import { gzipSync } from 'node:zlib';
 import { openStore } from './store.js';
 import { startLeaderboard } from './leaderboard.js';
 import { deviceId, readSubscription, startNotifier } from './notify.js';
+import { MAX_PEOPLE, startWhatsApp, whatsAppNumber } from './whatsapp.js';
 import { loadSlots, mergeSessions } from './slots.js';
 import { clock, date } from './public/logic.js';
 
@@ -25,7 +26,9 @@ const eventNames = new Set([...schedule.sessions.map((s) => s.name), ...schedule
 const store = await openStore({ databaseUrl: DATABASE_URL, file: STATE_FILE });
 if (!store.get().secret) await store.change((doc) => { doc.secret = randomBytes(32).toString('hex'); });
 if (loadSlots(structuredClone(store.get()), ourSlots.slots)) await store.change((doc) => { loadSlots(doc, ourSlots.slots); });
-const notifier = await startNotifier({ store, sessions: schedule.sessions, deadlines: schedule.deadlines, contact: RENDER_EXTERNAL_URL ?? 'https://iicm-schedule.onrender.com' });
+const { WHATSAPP_TOKEN, WHATSAPP_PHONE_ID, WHATSAPP_TEMPLATE, WHATSAPP_LANGUAGE, WHATSAPP_API } = process.env;
+const whatsapp = startWhatsApp({ store, token: WHATSAPP_TOKEN?.trim(), phoneId: WHATSAPP_PHONE_ID?.trim(), template: WHATSAPP_TEMPLATE?.trim(), language: WHATSAPP_LANGUAGE?.trim() || undefined, api: WHATSAPP_API || undefined });
+const notifier = await startNotifier({ store, whatsapp, sessions: schedule.sessions, deadlines: schedule.deadlines, contact: RENDER_EXTERNAL_URL ?? 'https://iicm-schedule.onrender.com' });
 const leaderboard = startLeaderboard({ url: process.env.LEADERBOARD_CSV });
 // A free Render server sleeps after 15 quiet minutes and would miss reminders, so it visits itself until the festival ends.
 if (RENDER_EXTERNAL_URL) {
@@ -199,7 +202,7 @@ const operations = {
       if (!/^\d{8}$/.test(p?.id) || !text(p.name, 80) || !/^[0-9a-f]{64}$/.test(p.hash) || !/^[0-9a-f]{8,64}$/.test(p.salt)) throw new Refused(400, 'That file is not a participant list. Nothing was changed.');
       const old = doc.people[p.id];
       if (!old) added++;
-      doc.people[p.id] = { name: text(p.name, 80), salt: p.salt, hash: p.hash, events: old?.confirmedAt ? old.events : cleanEvents(p.events), confirmedAt: old?.confirmedAt ?? null, admin: old?.admin ?? false };
+      doc.people[p.id] = { name: text(p.name, 80), salt: p.salt, hash: p.hash, events: old?.confirmedAt ? old.events : cleanEvents(p.events), confirmedAt: old?.confirmedAt ?? null, admin: old?.admin ?? false, ...(old?.whatsapp && { whatsapp: old.whatsapp }) };
     }
     return { message: null, added, updated: b.people.length - added };
   },
@@ -215,6 +218,17 @@ const operations = {
     if (!Object.hasOwn(doc.people, String(b.id))) throw new Refused(409, 'That person is no longer on the list.');
     doc.people[b.id].admin = b.admin === true;
     return { message: null };
+  },
+  // The one place a readable phone number is kept: for the few people an admin adds to WhatsApp alerts.
+  'person.whatsapp'(doc, b) {
+    const person = Object.hasOwn(doc.people, String(b.id)) ? doc.people[b.id] : null;
+    if (!person) throw new Refused(400, 'Nobody on the list has that enrollment number.');
+    if (b.phone === null) { delete person.whatsapp; return { message: null }; }
+    const number = whatsAppNumber(b.phone);
+    if (!number) throw new Refused(400, 'Enter a 10-digit Indian mobile number.');
+    if (!person.whatsapp && Object.values(doc.people).filter((p) => p.whatsapp).length >= MAX_PEOPLE) throw new Refused(400, `WhatsApp alerts are limited to ${MAX_PEOPLE} people. Remove someone first.`);
+    person.whatsapp = number;
+    return { message: null, name: person.name };
   },
   'person.remove'(doc, b) {
     if (!Object.hasOwn(doc.people, String(b.id))) throw new Refused(409, 'That person is no longer on the list.');
@@ -298,6 +312,14 @@ async function handle(req, res) {
   if (route === 'GET /api/admin/people') {
     adminFrom(req);
     return json(req, res, 200, Object.entries(store.get().people).map(([id, person]) => describe({ id, person })).sort((a, b) => a.name.localeCompare(b.name)));
+  }
+  if (route === 'GET /api/admin/whatsapp') { adminFrom(req); return json(req, res, 200, whatsapp.status()); }
+  if (route === 'POST /api/admin/whatsapp/test') {
+    adminFrom(req);
+    const sent = await whatsapp.send(text((await readBody(req)).id, 20), { title: 'Test alert', body: 'WhatsApp alerts from the schedule app are working.' });
+    if (!sent) throw new Refused(400, 'WhatsApp is not connected yet, or this person has been removed.');
+    if (sent.error) throw new Refused(502, `WhatsApp did not accept it: ${sent.error}`);
+    return json(req, res, 200, whatsapp.status());
   }
   if (route === 'POST /api/admin') {
     const by = adminFrom(req);

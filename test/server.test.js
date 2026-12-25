@@ -10,7 +10,7 @@ const PORT = 3977, url = `http://localhost:${PORT}`, code = 'test-passcode';
 const file = join(mkdtempSync(join(tmpdir(), 'iicm-')), 'state.json');
 let proc, token;
 before(async () => {
-  proc = spawn(process.execPath, ['server.js'], { cwd: new URL('..', import.meta.url), env: { ...process.env, PORT, ADMIN_CODE: code, STATE_FILE: file, DATABASE_URL: '', LEADERBOARD_CSV: `data:text/csv,${encodeURIComponent('Code,RANK,IIT Name,Total,,Quiz Cup,General\n923,1,IIT Roorkee,5,,5,5\n264,2,IIT Delhi,3,,3,3')}` }, stdio: 'inherit' });
+  proc = spawn(process.execPath, ['server.js'], { cwd: new URL('..', import.meta.url), env: { ...process.env, PORT, ADMIN_CODE: code, STATE_FILE: file, DATABASE_URL: '', WHATSAPP_TOKEN: '', LEADERBOARD_CSV: `data:text/csv,${encodeURIComponent('Code,RANK,IIT Name,Total,,Quiz Cup,General\n923,1,IIT Roorkee,5,,5,5\n264,2,IIT Delhi,3,,3,3')}` }, stdio: 'inherit' });
   for (let i = 0; i < 50; i++) { try { await fetch(url); return; } catch { await new Promise((r) => setTimeout(r, 100)); } }
 });
 after(() => proc.kill());
@@ -101,6 +101,20 @@ test('notifications need a sign-in and a real push address', async () => {
   const state = await (await get('/api/state', { cookie })).text(); assert.ok(!/fcm|pushKeys|privateKey|devices/.test(state));
   await fetch(url + '/api/push/off', { method: 'POST', headers: { cookie }, body: JSON.stringify({ endpoint }) }); assert.equal(devices().length, 0);
   await save(); await post('/api/admin', { op: 'person.save', id: '10000001', name: 'Asha Rao', phone: '9000000009' }); assert.equal(devices().length, 0);
+});
+test('WhatsApp alerts: only admins see or change them, and numbers stay private', async () => {
+  const cookie = (await signIn('10000001', '9000000009')).headers.get('set-cookie').split(';')[0], as = { headers: { cookie } };
+  assert.equal((await fetch(url + '/api/admin/whatsapp', as)).status, 401); assert.equal((await fetch(url + '/api/admin/whatsapp/test', { ...as, method: 'POST', body: '{"id":"10000001"}' })).status, 401);
+  const add = (id, phone) => post('/api/admin', { op: 'person.whatsapp', id, phone });
+  assert.equal((await add('10000001', '12345'))[0], 400); assert.equal((await add('99999999', '9000000001'))[0], 400);
+  assert.equal((await add('10000001', '+91 90000 00009'))[0], 200);
+  const s = await (await get('/api/admin/whatsapp')).json(); assert.deepEqual([s.ready, s.people], [false, [{ id: '10000001', name: 'Asha Rao', ending: '0009', last: null }]]);
+  for (const p of ['/api/state', '/api/admin/people', '/api/admin/whatsapp']) assert.ok(!(await (await get(p)).text()).includes('9000000009'), p);
+  await post('/api/admin', { op: 'people.import', people: [person('10000001', 'Asha Rao', '9000000009', [])] }); assert.equal((await (await get('/api/admin/whatsapp')).json()).people.length, 1);
+  assert.equal((await post('/api/admin/whatsapp/test', { id: '10000001' }))[0], 400);
+  const more = await Promise.all([3, 4, 5, 6].map((n) => add(`1000000${n}`, `900000000${n}`))); assert.ok(more.every(([c]) => c === 200));
+  assert.equal((await add('10000002', '9000000002'))[0], 400);
+  await add('10000001', null); assert.ok(!JSON.stringify(JSON.parse(readFileSync(file)).people['10000001']).includes('9000000009'));
 });
 test('bad input is refused and private files are not served', async () => {
   assert.equal((await post('/api/admin', { op: 'slot.save', sessionId: band, start: 5 }))[0], 400);

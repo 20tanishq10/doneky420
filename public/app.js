@@ -447,6 +447,7 @@ function drawAdmin() {
     h('section', {}, h('h2', {}, 'Up next'), next.length ? h('ul', { class: 'list' }, next.map((s) => h('li', { style: { padding: '12px var(--pad)' } },
       h('div', { class: 'event', style: { padding: 0, border: 0 } }, h('div', { class: 'head' }, h('span', { class: 'title' }, slotName(s)), h('strong', { class: s.totalDelay ? 'late' : '' }, dayOf(s.start) !== dayOf(t) ? `${date(s.start)}, ` : '', clock(s.start))), h('p', { class: 'small muted' }, s.venue, s.totalDelay ? ` · ${delayText(s.totalDelay)}` : '')), quick(s, h('button', { class: 'btn plain small', onclick: () => show(s.session.id) }, 'More')))))
       : h('p', { class: 'empty' }, 'Our times are not loaded yet. Once they are, the next performances will show here with one-tap delay buttons.')),
+    drawWhatsApp(),
     drawRoster(),
   ];
 }
@@ -458,6 +459,30 @@ function quick(s, more) {
 const latest = (id) => live.slots[id];
 const setDelay = (s, delay) => { const was = s.delay ?? 0; return change('slot.delay', { id: s.id, rev: s.rev, delay }, () => change('slot.delay', { id: s.id, rev: latest(s.id)?.rev, delay: was })); };
 const setStatus = (s, status) => { const was = s.status; return change('slot.status', { id: s.id, rev: s.rev, status }, was === 'planned' ? () => change('slot.status', { id: s.id, rev: latest(s.id)?.rev, status: was }) : null); };
+
+// ---------- WhatsApp alerts for a few people ----------
+let wa = null, loadingWa = false;
+async function loadWhatsApp() {
+  if (loadingWa || !isAdmin()) return; loadingWa = true;
+  try { const r = await fetch('/api/admin/whatsapp', { headers: admin ? { authorization: `Bearer ${admin.token}` } : {} }); if (r.ok) wa = await r.json(); }
+  catch { /* retried on the next redraw */ }
+  loadingWa = false; if (wa) render();
+}
+function drawWhatsApp() {
+  if (!wa) { loadWhatsApp(); return h('section', {}, h('h2', {}, 'WhatsApp alerts'), h('p', { class: 'muted' }, 'Loading…')); }
+  const id = h('input', { required: true, inputmode: 'numeric', pattern: '[0-9]{8}', title: '8 digits', maxlength: 8 }), phone = h('input', { type: 'tel', required: true, maxlength: 16 });
+  const reload = () => { document.activeElement?.blur(); wa = null; render(); };
+  const add = async (e) => { e.preventDefault(); const r = await change('person.whatsapp', { id: id.value, phone: phone.value }); if (r) { toast(`${r.name} was added to WhatsApp alerts.`); reload(); } };
+  const test = async (p) => { try { wa = await post('/api/admin/whatsapp/test', { id: p.id }); toast(`WhatsApp accepted a test alert for ${p.name}. Check that it arrives.`); render(); } catch (e) { toast(e.message, { bad: true }); reload(); } };
+  const remove = async (p) => { if (confirm(`Stop WhatsApp alerts for ${p.name}? Their number will be deleted from the app.`) && await change('person.whatsapp', { id: p.id, phone: null })) { toast(`${p.name} was removed from WhatsApp alerts.`); reload(); } };
+  return h('section', {}, h('h2', {}, `WhatsApp alerts (${wa.people.length} of ${wa.max})`),
+    h('p', { class: 'muted' }, !wa.ready ? 'Not connected yet: the access key has not been added on Render.' : wa.template ? 'These people get the same alerts as the app, for their own events.' : 'Each person must send any message to the WhatsApp test number once a day, or alerts will not reach them.'),
+    wa.people.length ? h('ul', { class: 'list', style: { marginTop: '10px' } }, wa.people.map((p) => h('li', {}, h('div', { class: 'row', style: { gridTemplateColumns: '1fr auto' } }, h('span', { class: 'what' }, p.name),
+      h('span', { class: 'rowbtns' }, wa.ready ? h('button', { class: 'btn plain small', onclick: () => test(p) }, 'Send test') : null, h('button', { class: 'btn plain small danger', onclick: () => remove(p) }, 'Remove')),
+      h('span', { class: `small ${p.last?.error ? 'late' : 'muted'}`, style: { gridColumn: '1 / -1' } }, `Number ending ${p.ending}`, p.last ? ` · ${p.last.error ? `Failed at ${clock(p.last.at)}: ${p.last.error}` : `Last sent ${clock(p.last.at)}`}` : ''))))) : null,
+    wa.people.length < wa.max ? h('div', { class: 'admin', style: { marginTop: '20px' } }, h('h3', {}, 'Add a person'), h('form', { onsubmit: add },
+      h('div', { class: 'grid2' }, h('label', { class: 'field' }, 'Enrollment number', id), h('label', { class: 'field' }, 'WhatsApp number', phone)), h('p', { class: 'small muted', style: { marginTop: '6px' } }, 'Ask them first. Their number must also be on the recipient list on Meta\'s page.'), h('div', { class: 'btns' }, h('button', { class: 'btn main' }, 'Add to WhatsApp alerts')))) : null);
+}
 
 function drawRoster() {
   if (!roster) { loadRoster(); return h('section', {}, h('h2', {}, 'Participants'), h('p', { class: 'muted' }, 'Loading the list…')); }
