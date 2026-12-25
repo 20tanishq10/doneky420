@@ -67,7 +67,7 @@ export function takeDeadlineReminders(deadlines, doc, now) {
   return due;
 }
 
-export async function startNotifier({ store, sessions, deadlines = [], contact, whatsapp, send = sendNotification, settle = 8000, every = 30_000 }) {
+export async function startNotifier({ store, sessions, deadlines = [], contact, send = sendNotification, settle = 8000, every = 30_000 }) {
   if (!store.get().pushKeys) await store.change((doc) => { doc.pushKeys = generateVAPIDKeys(); });
   const vapidDetails = { subject: contact, ...store.get().pushKeys };
   const deliver = (device, message, seconds) => send({ endpoint: device.endpoint, keys: device.keys }, JSON.stringify(message), { vapidDetails, TTL: Math.max(60, Math.round(seconds)), urgency: 'high', timeout: 15_000 });
@@ -87,7 +87,7 @@ export async function startNotifier({ store, sessions, deadlines = [], contact, 
     const take = (doc) => [...takeReminders(sessions, doc, now), ...takeDeadlineReminders(deadlines, doc, now)];
     if (!take(structuredClone(store.get())).length) return;
     const due = await store.change(take);
-    await Promise.all(due.flatMap((r) => [tell(devicesFor(store.get(), r.event), r.message, (r.until - now) / 1000), whatsapp?.tell(r.event, r.message)]));
+    await Promise.all(due.map((r) => tell(devicesFor(store.get(), r.event), r.message, (r.until - now) / 1000)));
   }
 
   // Taps such as +5, +5, +5 or a quick Undo settle into one alert with the final time.
@@ -96,8 +96,7 @@ export async function startNotifier({ store, sessions, deadlines = [], contact, 
     clearTimeout(waiting.get(key));
     waiting.set(key, setTimeout(() => {
       waiting.delete(key);
-      const message = { title: 'Schedule change', body: text, tag: `change-${key}`, open: sessionId };
-      Promise.all([tell(devicesFor(store.get(), eventName, exceptPerson), message, 3 * HOUR / 1000), whatsapp?.tell(eventName, message, exceptPerson)]).catch((e) => console.error('notifications:', e.message));
+      tell(devicesFor(store.get(), eventName, exceptPerson), { title: 'Schedule change', body: text, tag: `change-${key}`, open: sessionId }, 3 * HOUR / 1000).catch((e) => console.error('notifications:', e.message));
     }, settle));
   }
 
