@@ -109,3 +109,6 @@ dialog::backdrop { background: rgb(8 16 14 / .55); }
 @media (prefers-reduced-motion: no-preference) { dialog[open] { animation: up .18s ease-out; } @keyframes up { from { transform: translateY(24px); opacity: 0; } } }
 .rowbtns { display: flex; gap: 14px; }
 .alerts { background: var(--surface); border-bottom: 1px solid var(--line); padding-bottom: 20px; }
+.ranks li { display: grid; grid-template-columns: 44px 1fr auto; gap: 12px; align-items: baseline; padding: 11px var(--pad); }
+.ranks .rank { font-weight: 700; font-variant-numeric: tabular-nums; } .ranks .left { font-variant-numeric: tabular-nums; }
+.ranks .ours { background: var(--ours); color: var(--on-ours); font-weight: 750; }

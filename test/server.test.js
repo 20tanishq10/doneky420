@@ -10,7 +10,7 @@ const PORT = 3977, url = `http://localhost:${PORT}`, code = 'test-passcode';
 const file = join(mkdtempSync(join(tmpdir(), 'iicm-')), 'state.json');
 let proc, token;
 before(async () => {
-  proc = spawn(process.execPath, ['server.js'], { cwd: new URL('..', import.meta.url), env: { ...process.env, PORT, ADMIN_CODE: code, STATE_FILE: file, DATABASE_URL: '' }, stdio: 'inherit' });
+  proc = spawn(process.execPath, ['server.js'], { cwd: new URL('..', import.meta.url), env: { ...process.env, PORT, ADMIN_CODE: code, STATE_FILE: file, DATABASE_URL: '', LEADERBOARD_CSV: `data:text/csv,${encodeURIComponent('Code,RANK,IIT Name,Total,,Quiz Cup,General\n923,1,IIT Roorkee,5,,5,5\n264,2,IIT Delhi,3,,3,3')}` }, stdio: 'inherit' });
   for (let i = 0; i < 50; i++) { try { await fetch(url); return; } catch { await new Promise((r) => setTimeout(r, 100)); } }
 });
 after(() => proc.kill());
@@ -38,8 +38,12 @@ test('two different changes at once are both kept', async () => {
   assert.ok(r.every(([s]) => s === 200)); const { slots } = await (await get('/api/state')).json(); assert.equal(Object.values(slots).filter((s) => s.sessionId === band).length, 5);
 });
 const signIn = (enrollment, phone) => fetch(url + '/api/signin', { method: 'POST', body: JSON.stringify({ enrollment, phone }) });
+test('the leaderboard comes from the sheet', async () => {
+  const b = await (await get('/api/leaderboard')).json();
+  assert.deepEqual(b.iits, [{ name: 'IIT Roorkee', points: [5, 5, 5] }, { name: 'IIT Delhi', points: [3, 3, 3] }]); assert.ok(b.checked > 0);
+});
 test('nothing is visible without signing in', async () => {
-  for (const p of ['/api/state', '/api/schedule', '/api/stream', '/api/admin/people']) assert.equal((await fetch(url + p)).status, 401, p);
+  for (const p of ['/api/state', '/api/schedule', '/api/stream', '/api/leaderboard', '/api/admin/people']) assert.equal((await fetch(url + p)).status, 401, p);
   assert.equal((await fetch(url + '/api/me/events', { method: 'POST', body: '{"events":[]}' })).status, 401);
 });
 test('a participant signs in, sees only their own details, and saves events', async () => {

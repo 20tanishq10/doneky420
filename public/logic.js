@@ -101,3 +101,20 @@ export function clashes(slots) {
 
 /** Slots belonging to a set of event names. */
 export const slotsFor = (all, names) => { const set = new Set(names); return all.filter((s) => set.has(s.session.name)); };
+
+// ---------- leaderboard ----------
+export const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
+/**
+ * Everyone's place in one board, ranked on points as the sheet does it. `state` is 'none' before any points,
+ * and 'level' while every IIT has the same (as after prelims), when calling anyone 1st would mislead.
+ */
+export function standings({ boards, iits }, id, team) {
+  const at = Math.max(0, boards.findIndex((b) => b.id === id)), board = boards[at];
+  const plain = (x) => x.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const points = (i) => Math.round(i.points[at] * 1e4) / 1e4;
+  const rows = iits.map((i) => ({ name: i.name, points: points(i), ours: plain(i.name) === plain(team) }))
+    .map((r, _, all) => ({ ...r, rank: r.points > 0 || board.kind === 'overall' ? 1 + all.filter((x) => x.points > r.points).length : null, tied: all.filter((x) => x.points === r.points).length > 1 }))
+    .sort((a, b) => b.points - a.points || b.ours - a.ours || a.name.localeCompare(b.name));
+  const top = rows[0].points, state = top <= 0 ? 'none' : rows.at(-1).points === top ? 'level' : 'ranked';
+  return { board, rows, state, ours: rows.find((r) => r.ours) ?? null, next: rows.find((r) => r.points < top)?.points ?? 0, top, leaders: rows.filter((r) => r.points === top) };
+}

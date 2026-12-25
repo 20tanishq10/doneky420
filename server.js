@@ -6,6 +6,7 @@ import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { openStore } from './store.js';
+import { startLeaderboard } from './leaderboard.js';
 import { deviceId, readSubscription, startNotifier } from './notify.js';
 import { loadSlots, mergeSessions } from './slots.js';
 import { clock, date } from './public/logic.js';
@@ -25,6 +26,7 @@ const store = await openStore({ databaseUrl: DATABASE_URL, file: STATE_FILE });
 if (!store.get().secret) await store.change((doc) => { doc.secret = randomBytes(32).toString('hex'); });
 if (loadSlots(structuredClone(store.get()), ourSlots.slots)) await store.change((doc) => { loadSlots(doc, ourSlots.slots); });
 const notifier = await startNotifier({ store, sessions: schedule.sessions, deadlines: schedule.deadlines, contact: RENDER_EXTERNAL_URL ?? 'https://iicm-schedule.onrender.com' });
+const leaderboard = startLeaderboard({ url: process.env.LEADERBOARD_CSV });
 // A free Render server sleeps after 15 quiet minutes and would miss reminders, so it visits itself until the festival ends.
 if (RENDER_EXTERNAL_URL) {
   const over = Math.max(...schedule.sessions.map((s) => s.end));
@@ -285,6 +287,7 @@ async function handle(req, res) {
     return json(req, res, 200, {});
   }
   if (route === 'GET /api/schedule') return json(req, res, 200, schedule);
+  if (route === 'GET /api/leaderboard') return json(req, res, 200, await leaderboard.read());
   if (route === 'GET /api/stream') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache, no-transform', 'x-accel-buffering': 'no' });
     send(res, JSON.stringify(publicState()));

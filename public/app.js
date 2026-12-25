@@ -1,4 +1,4 @@
-import { MIN, HOUR, clock, date, weekday, hhmm, dayOf, duration, combine, phase, isOver, upcoming, clashes, slotsFor, timeInWindow } from './logic.js';
+import { MIN, HOUR, clock, date, weekday, hhmm, dayOf, duration, combine, phase, isOver, upcoming, clashes, slotsFor, timeInWindow, ordinal, standings } from './logic.js';
 
 const $ = (id) => document.getElementById(id);
 const main = $('main'), sheet = $('sheet'), toasts = $('toasts');
@@ -398,6 +398,48 @@ async function signOut() {
   if (admin) { me = null; await refresh(); } else showSignIn();
 }
 
+// ---------- Leaderboard ----------
+let board = keep.read('board', null), boardId = 'overall', boardFailed = false;
+async function loadBoard() {
+  try {
+    const r = await fetch('/api/leaderboard', { cache: 'no-store', headers: admin ? { authorization: `Bearer ${admin.token}` } : {} });
+    if (r.status === 401) return refresh();
+    const next = r.ok ? await r.json() : null;
+    boardFailed = !next?.boards;
+    if (!boardFailed) { board = next; keep.write('board', board); }
+  } catch { boardFailed = true; }
+  if (tab === 'board') render();
+}
+const pts = (n) => { const x = Math.round(n * 100) / 100; return `${x} ${x === 1 ? 'point' : 'points'}`; };
+const place = (r) => (r.rank ? `${r.tied ? 'Joint ' : ''}${ordinal(r.rank)}` : 'No points');
+const others = (list) => (list.length === 1 ? list[0].name : `${list.length} IITs`);
+const pickBoard = (id) => { boardId = id; render(); scrollTo(0, 0); };
+function boardHero({ board: b, state, ours, top, next, leaders, rows }) {
+  const title = h('p', {}, b.kind === 'overall' ? `${live.team}, overall` : `${live.team} in ${b.name}`);
+  if (!ours || state === 'none') return h('div', { class: 'hero quiet' }, title, h('p', { class: 'name' }, state === 'none' ? 'No results yet' : 'Not on this leaderboard'));
+  if (state === 'level') return h('div', { class: 'hero' }, title, h('p', { class: 'big words' }, 'All level'), h('p', {}, `All ${rows.length} IITs have ${pts(top)}, so nobody is ahead yet.`));
+  const gap = ours.points === top ? (leaders.length > 1 ? `Level with ${others(leaders.filter((r) => !r.ours))}` : `Ahead by ${pts(top - next)}`) : `${pts(top - ours.points)} behind ${others(leaders)} in 1st`;
+  return h('div', { class: 'hero' }, title, h('p', { class: `big${ours.tied || !ours.rank ? ' words' : ''}` }, place(ours)), h('p', { class: 'name' }, ours.rank ? pts(ours.points) : null), h('p', {}, `${gap} · ${rows.length} IITs`));
+}
+function drawBoard() {
+  if (!board) return [h('p', { class: 'empty' }, boardFailed ? 'The leaderboard could not be loaded. It will try again in a minute.' : 'Loading the leaderboard…')];
+  const all = board.boards.map((b) => standings(board, b.id, live.team));
+  const current = all.find((x) => x.board.id === boardId) ?? all[0], b = current.board;
+  const option = (x) => h('option', { value: x.board.id, selected: x === current }, `${x.board.name}${x.board.kind === 'cup' ? ' (total)' : ''}${x.state === 'none' ? ', no results yet' : ''}`);
+  const picker = h('select', { id: 'board-pick', onchange: (e) => { const id = e.target.value; e.target.blur(); pickBoard(id); } }, option(all[0]),
+    [...Map.groupBy(all.slice(1), (x) => x.board.cup)].map(([cup, list]) => h('optgroup', { label: cup }, list.map(option))));
+  const done = all.filter((x) => x.board.kind === 'event' && x.state !== 'none' && (b.kind === 'overall' || (b.kind === 'cup' && x.board.cup === b.cup)));
+  const old = now() - board.checked > 10 * MIN && !new URLSearchParams(location.search).has('now');
+  return [boardHero(current),
+    h('section', {}, h('label', { class: 'field' }, 'Event or cup', picker)),
+    current.state === 'none' ? h('section', {}, h('p', { class: 'muted' }, 'Points show here as soon as the judges enter them.')) :
+      h('section', {}, h('h2', {}, b.name), b.worth ? h('p', { class: 'small muted', style: { margin: '-4px 0 8px' } }, `1st place is worth ${b.worth} points.`) : null, h('ol', { class: 'list ranks' }, current.rows.map((r) => h('li', { class: r.ours ? 'ours' : '' },
+        h('span', { class: 'rank' }, current.state === 'level' ? '–' : r.rank ? `${r.rank}${r.tied ? '=' : ''}` : '–'), h('span', { class: 'what' }, r.name), h('span', { class: 'left' }, Math.round(r.points * 100) / 100))))),
+    done.length ? h('section', {}, h('h2', {}, 'Our place in each event'), h('ul', { class: 'list' }, done.map((x) => h('li', {}, h('button', { class: 'row', style: { gridTemplateColumns: '1fr auto' }, onclick: () => pickBoard(x.board.id) },
+      h('span', { class: 'what' }, x.board.name), h('span', { class: 'left' }, x.state === 'level' ? 'All level' : x.ours ? place(x.ours) : '–'), h('span', { class: 'small muted', style: { gridColumn: '1 / -1' } }, x.ours ? `${pts(x.ours.points)}${x.board.worth ? ` · event worth ${x.board.worth}` : ''}` : 'Not listed')))))) : null,
+    h('section', {}, h('p', { class: `small ${old ? 'late' : 'muted'}` }, old ? `The score sheet cannot be reached. These standings are from ${clock(board.checked)}, ${date(board.checked)}.` : `From the judges' score sheet, checked at ${clock(board.checked)}. Updates every minute.`))];
+}
+
 // ---------- Admin ----------
 function drawAdmin() {
   const t = now(), next = upcoming(view.slots, t).slice(0, 6);
@@ -529,8 +571,8 @@ function signIn() {
 }
 
 // ---------- drawing ----------
-const TABS = { now: ['Now', drawNow], schedule: ['Schedule', drawSchedule], admin: ['Admin', drawAdmin] };
-const busyTyping = (root) => { const a = document.activeElement; return root.contains(a) && (a.matches('input:not([type=search]):not([type=checkbox]):not([type=file]), textarea')) || (root === sheet && !!editing); };
+const TABS = { now: ['Now', drawNow], schedule: ['Schedule', drawSchedule], board: ['Leaderboard', drawBoard], admin: ['Admin', drawAdmin] };
+const busyTyping = (root) => { const a = document.activeElement; return root.contains(a) && (a.matches('input:not([type=search]):not([type=checkbox]):not([type=file]), textarea, select')) || (root === sheet && !!editing); };
 let waiting = false;
 function render() {
   if (!view || signedOut) return;
@@ -539,7 +581,7 @@ function render() {
   const active = document.activeElement?.id, pos = document.activeElement?.selectionStart;
   $('team').textContent = `${live.team} at IICM 9.0`;
   const picking = me && picks;
-  $('tabs').replaceChildren(...Object.entries(picking ? {} : TABS).filter(([k]) => k !== 'admin' || isAdmin()).map(([k, [label]]) => h('button', { 'aria-current': k === tab && 'page', onclick: () => { document.activeElement?.blur(); tab = k; history.replaceState(null, '', `${location.search}#${k}`); render(); scrollTo(0, 0); } }, label)));
+  $('tabs').replaceChildren(...Object.entries(picking ? {} : TABS).filter(([k]) => k !== 'admin' || isAdmin()).map(([k, [label]]) => h('button', { 'aria-current': k === tab && 'page', onclick: () => { document.activeElement?.blur(); tab = k; history.replaceState(null, '', `${location.search}#${k}`); render(); scrollTo(0, 0); if (k === 'board') loadBoard(); } }, label)));
   main.replaceChildren(...(picking ? drawPicker() : TABS[tab][1]()).flat(3).filter(Boolean));
   if (active && document.activeElement?.id !== active) { const el = $(active); if (el && main.contains(el)) { el.focus({ preventScroll: true }); try { if (pos != null) el.setSelectionRange(pos, pos); } catch { /* not a text field */ } } }
 }
@@ -554,7 +596,8 @@ setInterval(() => {
   for (const el of document.querySelectorAll('[data-until]')) { const text = countdown(el.dataset.until - t); if (el.textContent !== text) el.textContent = text; }
   const m = Math.floor(t / MIN); if (m !== minute) { minute = m; render(); drawLink(); }
 }, 1000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !signedOut) refresh(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !signedOut) { refresh(); if (tab === 'board') loadBoard(); } });
+setInterval(() => { if (tab === 'board' && !document.hidden && !signedOut) loadBoard(); }, 60_000);
 addEventListener('online', () => { if (!signedOut) refresh(); });
 
 async function start() {
@@ -574,6 +617,7 @@ async function start() {
     if (!view) throw 0;
     if (!source || source.readyState === 2) connect();
     openWanted(); syncAlerts();
+    if (tab === 'board') loadBoard();
   } catch (e) { if (e) console.error(e); main.replaceChildren(h('p', { class: 'empty' }, 'The schedule could not be loaded. Check your connection. '), h('button', { class: 'btn', style: { marginLeft: '16px' }, onclick: () => location.reload() }, 'Try again')); }
 }
 if (!pretend && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
