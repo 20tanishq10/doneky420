@@ -34,7 +34,10 @@ export function duration(ms) {
   return m ? `${h} hr ${m} min` : `${h} hr`;
 }
 
-/** Join the fixed schedule with the live changes made by admins. */
+/**
+ * Join the fixed schedule with the live changes made by admins. An event with no slot of ours in any session
+ * counts as ours for its full time: each of its sessions gets one slot marked `whole`.
+ */
 export function combine(schedule, live) {
   const sessions = schedule.sessions.map((s) => {
     const o = live.sessions?.[s.id] ?? {};
@@ -49,9 +52,15 @@ export function combine(schedule, live) {
     const slot = resolveSlot(raw, session);
     session.slots.push(slot);
   }
+  const timed = new Set(sessions.filter((s) => s.slots.length).map((s) => s.name));
+  for (const s of sessions) if (['event', 'practice'].includes(s.kind) && s.status === 'on' && !timed.has(s.name)) s.slots.push(wholeSlot(s));
   for (const s of sessions) s.slots.sort((a, b) => a.start - b.start);
   return { sessions, byId, slots: sessions.flatMap((s) => s.slots).sort((a, b) => a.start - b.start) };
 }
+
+export const venues = (s) => (s.venues.length > 3 ? `${s.venues.slice(0, 2).join(', ')} and ${s.venues.length - 2} more rooms` : s.venues.join(', '));
+const wholeSlot = (session) => ({ id: `full:${session.id}`, sessionId: session.id, whole: true, session, label: '', note: '', status: 'planned', planned: session.plannedStart,
+  start: session.start, end: session.end, totalDelay: session.delay, report: null, venue: venues(session), hasLength: true });
 
 function resolveSlot(raw, session) {
   const length = (raw.length || DEFAULT_LENGTH) * MIN;
@@ -69,6 +78,7 @@ export function phase(slot, now) {
   if (slot.status === 'cancelled') return 'cancelled';
   if (slot.status === 'done') return 'done';
   if (slot.status === 'live') return 'live';
+  if (slot.whole && now >= slot.start) return now >= slot.end ? 'past' : 'open';
   if (now >= slot.end + 30 * MIN) return 'past';
   if (now >= slot.start) return 'due';
   if (slot.report && now >= slot.report) return 'report';

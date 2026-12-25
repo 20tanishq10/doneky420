@@ -1,4 +1,4 @@
-import { MIN, HOUR, clock, date, weekday, hhmm, dayOf, duration, combine, phase, isOver, upcoming, clashes, slotsFor, timeInWindow, ordinal, standings } from './logic.js';
+import { MIN, HOUR, clock, date, weekday, hhmm, dayOf, duration, combine, phase, isOver, upcoming, clashes, slotsFor, timeInWindow, ordinal, standings, venues } from './logic.js';
 
 const $ = (id) => document.getElementById(id);
 const main = $('main'), sheet = $('sheet'), toasts = $('toasts');
@@ -41,7 +41,9 @@ const pretendOffset = pretend ? Date.parse(pretend + ':00+05:30') - Date.now() :
 const now = () => Date.now() + (pretendOffset ?? offset);
 
 const mySlots = () => slotsFor(view.slots, mine);
-const myClashes = () => clashes(mySlots());
+/** Warnings stop once either of the two is over. */
+const openClashes = (slots) => clashes(slots.filter((s) => !isOver(s, now())));
+const myClashes = () => openClashes(mySlots());
 
 function setMe(person) {
   const first = !me && person;
@@ -217,6 +219,7 @@ function status(slot) {
   if (p === 'cancelled') return h('span', { class: 'late' }, 'Cancelled');
   if (p === 'past') return h('span', { class: 'muted' }, 'Time passed');
   if (p === 'due') return h('span', { class: 'late' }, 'Due now');
+  if (p === 'open') return h('span', { class: 'livetext' }, 'On now');
   return ticking(slot.start);
 }
 function slotRow(slot) {
@@ -225,7 +228,7 @@ function slotRow(slot) {
     h('span', { class: `time${late ? ' late' : ''}` }, clock(slot.start)),
     h('span', { class: 'what' }, slotName(slot)),
     h('span', { class: 'left' }, status(slot)),
-    h('span', { class: 'where small muted' }, slot.venue, late ? [' · ', h('span', { class: 'late' }, delayText(slot.totalDelay)), ' (was ', clock(slot.planned), ')'] : null,
+    h('span', { class: 'where small muted' }, slot.whole ? `till ${clock(slot.end)} · ` : null, slot.venue, late ? [' · ', h('span', { class: 'late' }, delayText(slot.totalDelay)), ' (was ', clock(slot.planned), ')'] : null,
       slot.report && !isOver(slot, now()) ? ` · report by ${clock(slot.report)}` : null)));
 }
 const toggle = (label, on, act) => h('button', { class: 'btn', 'aria-pressed': String(on), onclick: act }, label);
@@ -246,7 +249,8 @@ function deadlines(t) {
 function drawNow() {
   const t = now();
   const pool = scope === 'mine' ? mySlots() : view.slots;
-  const next = upcoming(pool, t);
+  // Full-time events already running are listed under Events running now, so they do not hide what starts next.
+  const coming = upcoming(pool, t), ahead = coming.filter((s) => phase(s, t) !== 'open'), next = ahead.length ? ahead : coming.slice(0, 1);
   const out = [hero(next[0], t)];
   if (mine.size) out.push(h('div', { class: 'filters', role: 'group', 'aria-label': 'Whose performances' },
     toggle('My events', scope === 'mine', () => { scope = 'mine'; render(); }), toggle('Whole contingent', scope === 'all', () => { scope = 'all'; render(); })));
@@ -275,7 +279,6 @@ function drawNow() {
 }
 const sessionList = (list, right) => h('ul', { class: 'list' }, list.map((s) => h('li', {}, h('button', { class: 'row', style: { gridTemplateColumns: '1fr auto' }, onclick: () => show(s.id) },
   h('span', { class: 'what' }, title(s)), h('span', { class: 'small muted' }, right(s)), h('span', { class: 'small muted', style: { gridColumn: '1 / -1' } }, venues(s))))));
-const venues = (s) => s.venues.length > 3 ? `${s.venues.slice(0, 2).join(', ')} and ${s.venues.length - 2} more rooms` : s.venues.join(', ');
 
 function hero(slot, t) {
   if (!slot) {
@@ -287,12 +290,12 @@ function hero(slot, t) {
       none && t < first.start ? h('p', { style: { marginTop: '10px' } }, 'First event opens in ', h('strong', {}, ticking(first.start))) : null);
   }
   const p = phase(slot, t);
-  const big = p === 'live' ? ['On stage'] : p === 'due' ? ['Due now'] : [ticking(slot.start)];
+  const big = p === 'live' ? ['On stage'] : p === 'due' ? ['Due now'] : p === 'open' ? ['On now'] : [ticking(slot.start)];
   return h('button', { class: 'hero', onclick: () => show(slot.session.id) },
-    h('p', {}, p === 'live' ? `${live.team} performing now` : p === 'report' ? 'Report to the venue now. On stage in' : p === 'due' ? 'Waiting to go on' : scope === 'mine' ? 'Your next performance in' : `${live.team}'s next performance in`),
-    h('p', { class: `big${p === 'live' || p === 'due' ? ' words' : ''}` }, big),
+    h('p', {}, p === 'live' ? `${live.team} performing now` : p === 'report' ? 'Report to the venue now. On stage in' : p === 'due' ? 'Waiting to go on' : `${scope === 'mine' ? 'Your' : `${live.team}'s`} ${p === 'open' ? 'event' : slot.whole ? 'next event in' : 'next performance in'}`),
+    h('p', { class: `big${['live', 'due', 'open'].includes(p) ? ' words' : ''}` }, big),
     h('p', { class: 'name' }, slotName(slot)),
-    h('p', {}, slot.totalDelay && slot.status === 'planned' ? [h('s', {}, clock(slot.planned)), ' '] : null, h('strong', {}, clock(slot.start)), dayOf(slot.start) !== dayOf(t) ? `, ${weekday(slot.start)} ${date(slot.start)}` : '', ` · ${slot.venue}`),
+    h('p', {}, slot.totalDelay && slot.status === 'planned' ? [h('s', {}, clock(slot.planned)), ' '] : null, h('strong', {}, slot.whole ? span(slot.start, slot.end) : clock(slot.start)), dayOf(slot.start) !== dayOf(t) ? `, ${weekday(slot.start)} ${date(slot.start)}` : '', ` · ${slot.venue}`),
     slot.report && p !== 'live' ? h('p', {}, `Report by ${clock(slot.report)}`) : null,
     slot.totalDelay && slot.status === 'planned' ? h('p', { class: 'delay' }, delayText(slot.totalDelay)) : null);
 }
@@ -321,6 +324,7 @@ function drawSchedule() {
 function ourSlotLabel(s) {
   if (s.status === 'cancelled') return h('span', { class: 'late small' }, 'Event cancelled');
   if (s.status === 'skip') return h('span', { class: 'us' }, 'Not taking part');
+  if (s.slots[0]?.whole) return h('span', { class: 'us set' }, 'Us, full event');
   if (s.slots.length) return h('span', { class: `us set${s.slots.every((x) => x.status === 'cancelled') ? ' struck' : ''}` }, `Us ${clock(s.slots[0].start)}${s.slots.length > 1 ? ` +${s.slots.length - 1}` : ''}`);
   if (!['event', 'practice'].includes(s.kind)) return null;
   const other = view.slots.find((x) => x.session.name === s.name && x.session.kind === s.kind);
@@ -336,7 +340,7 @@ function eventRow(s, at, t, from, to) {
 
 // ---------- My events ----------
 function clashNote({ a, b, gap, kind }) {
-  return h('div', { class: `warn ${kind}` }, h('strong', {}, kind === 'clash' ? 'Clash: ' : `Only ${gap} min between: `), `${slotName(a)} and ${slotName(b)}`,
+  return h('div', { class: `warn ${kind}` }, h('strong', {}, kind === 'clash' ? (a.whole || b.whole ? 'Overlap: ' : 'Clash: ') : `Only ${gap} min between: `), `${slotName(a)} and ${slotName(b)}`,
     h('p', { class: 'small' }, `${date(a.start)}. ${slotName(a)} ${span(a.start, a.end)} at ${a.venue}; ${slotName(b)} ${b.report ? `reporting ${clock(b.report)}, ` : ''}starts ${clock(b.start)} at ${b.venue}.`));
 }
 function eventGroups() {
@@ -444,7 +448,7 @@ function drawBoard() {
 
 // ---------- Admin ----------
 function drawAdmin() {
-  const t = now(), next = upcoming(view.slots, t).slice(0, 6);
+  const t = now(), next = upcoming(view.slots, t).filter((s) => phase(s, t) !== 'open').slice(0, 6);
   return [
     h('section', {}, h('h2', {}, 'Up next'), next.length ? h('ul', { class: 'list' }, next.map((s) => h('li', { style: { padding: '12px var(--pad)' } },
       h('div', { class: 'event', style: { padding: 0, border: 0 } }, h('div', { class: 'head' }, h('span', { class: 'title' }, slotName(s)), h('strong', { class: s.totalDelay ? 'late' : '' }, dayOf(s.start) !== dayOf(t) ? `${date(s.start)}, ` : '', clock(s.start))), h('p', { class: 'small muted' }, s.venue, s.totalDelay ? ` · ${delayText(s.totalDelay)}` : '')), quick(s, h('button', { class: 'btn plain small', onclick: () => show(s.session.id) }, 'More')))))
@@ -453,6 +457,10 @@ function drawAdmin() {
   ];
 }
 function quick(s, more) {
+  if (s.whole) {
+    const { id: sessionId, delay } = s.session, set = (n, was) => change('session.update', { sessionId, rev: live.sessions[sessionId]?.rev ?? 0, delay: n }, was === undefined ? null : () => set(was));
+    return h('div', { class: 'btns' }, [5, 10, 15, 30].map((n) => h('button', { class: 'btn', 'aria-label': `Delay ${slotName(s)} by ${n} more minutes`, onclick: () => set(delay + n, delay) }, `+${n}`)), delay ? h('button', { class: 'btn', onclick: () => set(0, delay) }, 'Clear delay') : null, more);
+  }
   if (s.status === 'live') return h('div', { class: 'btns' }, h('button', { class: 'btn main', onclick: () => setStatus(s, 'done') }, 'Finished'), h('button', { class: 'btn', onclick: () => setStatus(s, 'planned') }, 'Not on stage yet'), more);
   return h('div', { class: 'btns' }, [5, 10, 15, 30].map((n) => h('button', { class: 'btn', 'aria-label': `Delay ${slotName(s)} by ${n} more minutes`, onclick: () => setDelay(s, (s.delay ?? 0) + n) }, `+${n}`)),
     s.delay ? h('button', { class: 'btn', onclick: () => setDelay(s, 0) }, 'Clear delay') : null, h('button', { class: 'btn main', onclick: () => setStatus(s, 'live') }, 'On stage now'), more);
@@ -464,7 +472,7 @@ const setStatus = (s, status) => { const was = s.status; return change('slot.sta
 function drawRoster() {
   if (!roster) { loadRoster(); return h('section', {}, h('h2', {}, 'Participants'), h('p', { class: 'muted' }, 'Loading the list…')); }
   const pairs = new Map();
-  for (const p of roster) for (const c of clashes(slotsFor(view.slots, p.events))) { const k = `${c.a.id}|${c.b.id}`; (pairs.get(k) ?? pairs.set(k, { ...c, who: [] }).get(k)).who.push(p.name); }
+  for (const p of roster) for (const c of openClashes(slotsFor(view.slots, p.events))) { const k = `${c.a.id}|${c.b.id}`; (pairs.get(k) ?? pairs.set(k, { ...c, who: [] }).get(k)).who.push(p.name); }
   const sorted = [...pairs.values()].sort((a, b) => (a.kind === 'tight') - (b.kind === 'tight') || a.a.start - b.a.start);
   let busy = null;
   if (askedAt) { const t = Date.parse(askedAt + ':00+05:30'); busy = roster.map((p) => [p.name, slotsFor(view.slots, p.events).find((s) => s.status !== 'cancelled' && (s.report ?? s.start) <= t && s.end > t)]).filter(([, s]) => s); }
@@ -520,12 +528,12 @@ function drawSheet() {
     h('div', {}, h('p', {}, h('strong', {}, `${weekday(s.start)}, ${date(s.start)}, ${span(s.start, s.end)}`), s.delay ? [' ', h('span', { class: 'late' }, delayText(s.delay))] : null), h('p', { class: 'muted' }, s.venues.join(', ')),
       s.check ? h('p', { class: 'small muted' }, `${s.check} Confirm the hours with the organisers.`) : null, s.status === 'cancelled' ? h('p', { class: 'late' }, 'This event is cancelled.') : null, s.note ? h('p', { style: { marginTop: '8px' } }, s.note) : null),
     s.slots.map((x) => h('div', { class: 'slot' }, editing === x.id ? slotForm(s, x) : [
-      h('p', { class: 'small' }, x.label || (s.kind === 'practice' ? 'Our practice' : 'Our performance')),
+      h('p', { class: 'small' }, x.whole ? 'Our time is the full event' : x.label || (s.kind === 'practice' ? 'Our practice' : 'Our performance')),
       h('p', { class: 'when' }, x.totalDelay && x.status === 'planned' ? [h('s', {}, clock(x.planned)), ' '] : null, clock(x.start), x.hasLength ? ` to ${clock(x.end)}` : ''),
       h('p', {}, status(x), x.totalDelay && x.status === 'planned' ? [' · ', h('span', { class: 'late' }, delayText(x.totalDelay))] : null), h('p', { class: 'muted' }, x.venue, x.report ? ` · report by ${clock(x.report)}` : ''), x.note ? h('p', {}, x.note) : null,
-      isAdmin() ? slotControls(x) : null])),
+      isAdmin() && !x.whole ? slotControls(x) : null])),
     !s.slots.length && ['event', 'practice'].includes(s.kind) && s.status === 'on' ? h('p', { class: 'muted' }, 'Our time in this session is not set yet.') : null,
-    others.length ? h('div', {}, h('h3', {}, 'Other sessions'), others.map((o) => h('button', { class: 'btn plain', style: { display: 'block', textAlign: 'left' }, onclick: () => show(o.id) }, `${o.kind === 'practice' ? 'Practice: ' : ''}${date(o.start)}, ${span(o.start, o.end)}${o.slots.length ? `. Us at ${clock(o.slots[0].start)}` : ''}`))) : null,
+    others.length ? h('div', {}, h('h3', {}, 'Other sessions'), others.map((o) => h('button', { class: 'btn plain', style: { display: 'block', textAlign: 'left' }, onclick: () => show(o.id) }, `${o.kind === 'practice' ? 'Practice: ' : ''}${date(o.start)}, ${span(o.start, o.end)}${o.slots.length && !o.slots[0].whole ? `. Us at ${clock(o.slots[0].start)}` : ''}`))) : null,
     dues.length ? h('div', {}, h('h3', {}, 'Deadlines'), dues.map((d) => h('p', {}, `${d.what}: ${date(d.at)}, ${d.eod ? 'end of day' : clock(d.at)}`))) : null,
     isAdmin() ? adminPanel(s) : null));
   seatToasts();
@@ -543,7 +551,7 @@ function adminPanel(s) {
   const inIt = roster?.filter((p) => p.events.includes(s.name));
   return [
     inIt ? h('div', { class: 'admin' }, h('h3', {}, `Our people in ${s.name} (${inIt.length})`), h('p', { class: 'small' }, inIt.map((p) => p.name).join(', ') || 'Nobody has chosen this event.')) : null,
-    h('div', { class: 'admin' }, h('h3', {}, 'Whole event running late'), h('p', { class: 'small muted' }, `This also moves our slot${s.slots.length > 1 ? 's' : ''} in it. Now: ${delayText(s.delay) || 'on time'}.`),
+    h('div', { class: 'admin' }, h('h3', {}, 'Whole event running late'), h('p', { class: 'small muted' }, `${s.slots[0]?.whole ? '' : `This also moves our slot${s.slots.length > 1 ? 's' : ''} in it. `}Now: ${delayText(s.delay) || 'on time'}.`),
       h('div', { class: 'btns' }, [10, 15, 30, 60].map((n) => h('button', { class: 'btn', onclick: () => act({ delay: s.delay + n }, { delay: s.delay }) }, `+${n}`)), s.delay ? h('button', { class: 'btn', onclick: () => act({ delay: 0 }, { delay: s.delay }) }, 'Clear delay') : null)),
     h('div', { class: 'admin' }, h('label', { class: 'field' }, 'Note for everyone', note), h('div', { class: 'btns' }, h('button', { class: 'btn', onclick: () => act({ note: note.value }, { note: s.note }) }, 'Save note'),
       s.status === 'on' ? [h('button', { class: 'btn', onclick: () => act({ status: 'skip' }, { status: 'on' }) }, 'We are not in this'), h('button', { class: 'btn danger', onclick: () => act({ status: 'cancelled' }, { status: 'on' }) }, 'Event cancelled')] : h('button', { class: 'btn', onclick: () => act({ status: 'on' }, { status: s.status }) }, 'Back to normal')))];

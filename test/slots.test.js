@@ -12,8 +12,8 @@ const sample = { id: 'a', sessionId: 'band-event-d2-1', start: t('2026-12-27T14:
 
 test('every slot from the sheet sits inside its session, on the right day', () => {
   const doc = empty(); assert.equal(loadSlots(doc, ours.slots), ours.slots.length);
-  const v = combine({ sessions }, doc); assert.equal(v.slots.length, ours.slots.length);
-  for (const s of v.slots) assert.ok(s.start >= s.session.start && s.end <= s.session.end && dayOf(s.start) === s.session.day, s.id);
+  const v = combine({ sessions }, doc); const exact = v.slots.filter((s) => !s.whole); assert.equal(exact.length, ours.slots.length);
+  for (const s of exact) assert.ok(s.start >= s.session.start && s.end <= s.session.end && dayOf(s.start) === s.session.day, s.id);
   assert.equal(new Set(sessions.map((s) => s.id)).size, sessions.length);
 });
 test('sheet import: known slots have the right time', () => {

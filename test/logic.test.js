@@ -7,6 +7,7 @@ const schedule = JSON.parse(readFileSync(new URL('../data/schedule.json', import
 const t = (text) => Date.parse(text + ':00+05:30');
 const band = 'band-event-d2-1', duet = 'just-duet-practice-d2-1', mime = 'mime-event-d1-1';
 const slot = (id, sessionId, at, extra = {}) => ({ id, sessionId, start: t(at), length: 20, delay: 0, status: 'planned', rev: 1, ...extra });
+const exact = (v) => v.slots.filter((s) => !s.whole);
 const live = (slots, sessions = {}) => ({ slots: Object.fromEntries(slots.map((s) => [s.id, s])), sessions });
 
 test('sheet import: known events have the right hours and place', () => {
@@ -18,7 +19,7 @@ test('sheet import: known events have the right hours and place', () => {
 });
 test('event delay and slot delay add up', () => {
   const v = combine(schedule, live([slot('a', band, '2026-12-27T14:00', { delay: 10 })], { [band]: { delay: 30 } }));
-  assert.equal(v.slots[0].start, t('2026-12-27T14:40')); assert.equal(v.slots[0].totalDelay, 40);
+  assert.equal(exact(v)[0].start, t('2026-12-27T14:40')); assert.equal(exact(v)[0].totalDelay, 40);
 });
 test('a delay can create a clash and clearing it removes the clash', () => {
   const make = (delay) => clashes(slotsFor(combine(schedule, live([slot('a', band, '2026-12-27T14:00', { delay }), slot('b', duet, '2026-12-27T15:00')])).slots, ['Band', 'Just Duet']));
@@ -26,18 +27,27 @@ test('a delay can create a clash and clearing it removes the clash', () => {
 });
 test('reporting time counts towards a clash', () => {
   const v = combine(schedule, live([slot('a', band, '2026-12-27T14:00'), slot('b', duet, '2026-12-27T15:00', { report: 45 })]));
-  assert.equal(clashes(v.slots)[0].kind, 'clash');
+  assert.equal(clashes(exact(v))[0].kind, 'clash');
 });
 test('phases follow the clock and the admin', () => {
-  const at = (extra, now) => phase(combine(schedule, live([slot('a', band, '2026-12-27T14:00', extra)])).slots[0], t(now));
+  const at = (extra, now) => phase(exact(combine(schedule, live([slot('a', band, '2026-12-27T14:00', extra)])))[0], t(now));
   assert.equal(at({}, '2026-12-27T10:00'), 'later'); assert.equal(at({}, '2026-12-27T13:30'), 'soon');
   assert.equal(at({ report: 30 }, '2026-12-27T13:31'), 'report'); assert.equal(at({}, '2026-12-27T14:01'), 'due');
   assert.equal(at({}, '2026-12-27T15:00'), 'past'); assert.equal(at({ delay: 60 }, '2026-12-27T14:01'), 'soon');
   assert.equal(at({ status: 'live', startedAt: t('2026-12-27T14:10') }, '2026-12-27T14:12'), 'live');
 });
+test('an event with no slot of ours counts for its full time, in every session', () => {
+  const full = (v) => v.slots.filter((s) => s.whole), names = (v) => new Set(full(v).map((s) => s.session.name)), v = combine(schedule, live([slot('a', mime, '2026-12-26T23:30')]));
+  const bands = v.slots.filter((s) => s.session.name === 'Band' && s.session.kind === 'event'); assert.deepEqual(bands.map((s) => [s.start, s.end]), [[t('2026-12-27T11:00'), t('2026-12-27T19:00')], [t('2026-12-28T11:00'), t('2026-12-28T19:00')]]);
+  assert.ok(!names(v).has('Mime')); assert.ok(names(combine(schedule, live([]))).has('Mime')); for (const n of ['Pronite', 'Closing Ceremony']) assert.ok(!names(v).has(n));
+  assert.ok(!names(combine(schedule, live([slot('a', band, '2026-12-27T14:00')]))).has('Band'), 'one exact slot replaces them all');
+  const late = combine(schedule, live([], { [band]: { delay: 30 } })).byId.get(band).slots[0]; assert.deepEqual([late.start, late.end, late.totalDelay], [t('2026-12-27T11:30'), t('2026-12-27T19:30'), 30]);
+  for (const status of ['skip', 'cancelled']) assert.equal(combine(schedule, live([], { [band]: { status } })).byId.get(band).slots.length, 0);
+  assert.deepEqual(['10:59', '11:00', '18:59', '19:00'].map((x) => phase(bands[0], t(`2026-12-27T${x}`))), ['soon', 'open', 'open', 'past']);
+});
 test('a cancelled event cancels our slot', () => {
   const v = combine(schedule, live([slot('a', band, '2026-12-27T14:00')], { [band]: { status: 'cancelled' } }));
-  assert.equal(upcoming(v.slots, t('2026-12-27T10:00')).length, 0);
+  assert.equal(exact(v)[0].status, 'cancelled'); assert.equal(upcoming(slotsFor(v.slots, ['Band']), t('2026-12-27T10:00')).filter((s) => s.session.id === band).length, 0);
 });
 test('typed times land on the right date, including after midnight', () => {
   const w = [t('2026-12-26T23:00'), t('2026-12-27T03:00')];

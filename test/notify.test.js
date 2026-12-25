@@ -12,7 +12,7 @@ const makeDoc = (slots, devices = []) => ({ slots: Object.fromEntries(slots.map(
   devices: Object.fromEntries(devices.map((d) => [deviceId(d.endpoint), d])),
   people: { asha: { events: ['Band'] }, vik: { events: ['Mime'] }, lead: { events: [] } } });
 const band = 'band-event-d2-1', at = '2026-12-27T14:00';
-const titles = (doc, time) => takeReminders(sessions, doc, t(time)).map((r) => r.message.title);
+const titles = (doc, time) => takeReminders(sessions.filter((s) => s.id === band), doc, t(time)).map((r) => r.message.title);
 
 test('each reminder goes out once, 1 hour and 15 minutes before', () => {
   const doc = makeDoc([slot('a', band, at)]);
@@ -33,10 +33,16 @@ test('cancelled, finished and skipped slots stay quiet', () => {
   for (const status of ['cancelled', 'done', 'live']) assert.deepEqual(titles(makeDoc([slot('a', band, at, { status })]), '2026-12-27T13:45'), []);
   for (const status of ['skip', 'cancelled']) { const doc = makeDoc([slot('a', band, at)]); doc.sessions[band] = { status }; assert.deepEqual(titles(doc, '2026-12-27T13:45'), []); }
 });
+test('an event with no slot of ours reminds before it opens, with its full time', () => {
+  const doc = makeDoc([]), quiz = sessions.filter((s) => s.name === 'General Quiz'), take = (time) => takeReminders(quiz, doc, t(time)).map((r) => [r.event, r.message.title, r.message.body.split(' · ')[0]]);
+  assert.deepEqual(take('2026-12-26T07:59'), []); assert.deepEqual(take('2026-12-26T08:00'), [['General Quiz', 'General Quiz in 1 hr', '9:00 am to 3:00 pm']]);
+  assert.deepEqual(take('2026-12-26T08:45').map((r) => r[1]), ['General Quiz in 15 min']); assert.deepEqual(take('2026-12-26T09:01'), []);
+  doc.sessions[quiz[0].id] = { status: 'skip' }; doc.reminded = {}; assert.deepEqual(take('2026-12-26T08:45'), []);
+});
 test('reporting time leads, and two teams at once make one alert', () => {
   const [r] = takeReminders(sessions, makeDoc([slot('a', band, at, { report: 30 })]), t('2026-12-27T13:15'));
   assert.equal(r.message.title, 'Report for Band in 15 min'); assert.match(r.message.body, /^Report by 1:30 pm, on stage 2:00 pm · Stage/);
-  const both = takeReminders(sessions, makeDoc([slot('a', band, at, { label: 'Team A' }), slot('b', band, at, { label: 'Team B' })]), t('2026-12-27T13:00'));
+  const both = takeReminders(sessions.filter((s) => s.id === band), makeDoc([slot('a', band, at, { label: 'Team A' }), slot('b', band, at, { label: 'Team B' })]), t('2026-12-27T13:00'));
   assert.equal(both.length, 1); assert.match(both[0].message.body, /Team A; Team B/);
 });
 test('alerts reach the right people', () => {
@@ -80,7 +86,7 @@ test('over the whole festival every remaining submission gets exactly two alerts
   const sent = [], send = async (sub, body) => { sent.push([sub.endpoint.split('/').at(-1), JSON.parse(body).title]); };
   const n = await startNotifier({ store, sessions, deadlines, contact: 'https://example.com', send });
   const from = t('2026-12-25T12:00'); for (let at = from; at < t('2026-12-29T23:59'); at += 5 * 60_000) await n.remind(at);
-  const to = (who) => sent.filter((s) => s[0] === who).map((s) => s[1]);
+  const to = (who) => sent.filter((s) => s[0] === who && / due in /.test(s[1])).map((s) => s[1]);
   assert.equal(to('lead').length, 2 * deadlines.filter((d) => d.kind === 'due' && d.at > from).length);
   assert.equal(to('photo').length, 2); assert.ok(to('photo').every((x) => x.startsWith('Street Photo'))); assert.deepEqual(to('mime'), []);
 });

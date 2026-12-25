@@ -46,11 +46,11 @@ export function takeReminders(sessions, doc, now) {
     (groups.get(key) ?? groups.set(key, []).get(key)).push(slot);
   }
   return [...groups.values()].map((slots) => {
-    const [{ session, start, report, venue }] = slots, name = session.kind === 'practice' ? `${session.name} ${session.sub?.toLowerCase() ?? 'practice'}` : session.name;
+    const [{ session, start, end, report, venue, whole }] = slots, name = session.kind === 'practice' ? `${session.name} ${session.sub?.toLowerCase() ?? 'practice'}` : session.name;
     const left = duration((report ?? start) - now), labels = slots.map((s) => s.label).filter(Boolean).join('; ');
     return { event: session.name, until: start, message: {
       title: report ? `Report for ${name} in ${left}` : `${name} in ${left}`,
-      body: [`${report ? `Report by ${clock(report)}, on stage ` : ''}${clock(start)} · ${venue}`, labels, ...new Set(slots.map((s) => s.note).filter(Boolean))].filter(Boolean).join('\n'),
+      body: [`${report ? `Report by ${clock(report)}, on stage ` : ''}${clock(start)}${whole ? ` to ${clock(end)}` : ''} · ${venue}`, labels, ...new Set(slots.map((s) => s.note).filter(Boolean))].filter(Boolean).join('\n'),
       tag: `soon-${slots.map((s) => s.id).join('-')}`.slice(0, 200), open: session.id } };
   });
 }
