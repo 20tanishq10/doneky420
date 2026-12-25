@@ -1,6 +1,7 @@
 // Notifications that reach a phone even when the app is closed: reminders before our slots and submission deadlines, and changes made by admins.
 import { createHash } from 'node:crypto';
 import { generateVAPIDKeys, sendNotification } from 'web-push';
+import { resultMessage, settling, takeResults } from './results.js';
 import { MIN, HOUR, clock, combine, duration } from './public/logic.js';
 
 /** Reminders go out this many minutes before we go on, or before reporting time if one is set. */
@@ -67,7 +68,7 @@ export function takeDeadlineReminders(deadlines, doc, now) {
   return due;
 }
 
-export async function startNotifier({ store, sessions, deadlines = [], contact, send = sendNotification, settle = 8000, every = 30_000 }) {
+export async function startNotifier({ store, sessions, deadlines = [], contact, team, send = sendNotification, settle = 8000, scoresSettle = 3 * MIN, every = 30_000 }) {
   if (!store.get().pushKeys) await store.change((doc) => { doc.pushKeys = generateVAPIDKeys(); });
   const vapidDetails = { subject: contact, ...store.get().pushKeys };
   const deliver = (device, message, seconds) => send({ endpoint: device.endpoint, keys: device.keys }, JSON.stringify(message), { vapidDetails, TTL: Math.max(60, Math.round(seconds)), urgency: 'high', timeout: 15_000 });
@@ -100,6 +101,20 @@ export async function startNotifier({ store, sessions, deadlines = [], contact, 
     }, settle));
   }
 
+  // Called with every reading of the score sheet.
+  const settled = settling(scoresSettle);
+  async function scored(board, now = Date.now()) {
+    const ready = settled(board, now), take = (doc) => takeResults(doc, board, team, ready);
+    if (!take(structuredClone(store.get())) && store.get().scores) return;
+    const news = await store.change(take);
+    if (!news) return;
+    // One notification per device, covering just the results it should hear about.
+    const doc = store.get(), wanted = new Map();
+    for (const e of news.events) for (const d of devicesFor(doc, e.event)) (wanted.get(d) ?? wanted.set(d, []).get(d)).push(e);
+    const groups = Map.groupBy(wanted, ([, events]) => events.map((e) => e.name).join('|'));
+    await Promise.all([...groups.values()].map((g) => tell(g.map(([d]) => d), resultMessage(g[0][1], news.overall), 12 * HOUR / 1000)));
+  }
+
   let busy = false;
   const timer = setInterval(async () => {
     if (busy) return; busy = true;
@@ -107,5 +122,5 @@ export async function startNotifier({ store, sessions, deadlines = [], contact, 
     busy = false;
   }, every);
   timer.unref();
-  return { key: vapidDetails.publicKey, deliver, remind, changed };
+  return { key: vapidDetails.publicKey, deliver, remind, changed, scored };
 }

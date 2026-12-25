@@ -167,21 +167,23 @@ function alertsCard(top) {
   if (top === (on || alerts.later)) return null;
   const card = (...kids) => h('section', { class: top ? 'alerts' : '' }, h('h2', {}, on ? 'Notifications are on' : 'Get notified on this device'), kids, h('p', { class: 'err', role: 'alert' }, alertsNote));
   const later = top && h('button', { class: 'btn plain', onclick: () => { setAlerts({ later: true }); render(); } }, 'Not now');
-  const what = 'An alert 1 hour and 15 minutes before each slot, 3 hours and 1 hour before each submission deadline, and whenever a time changes, even when the app is closed.';
+  const what = 'An alert 1 hour and 15 minutes before each slot, 3 hours and 1 hour before each submission deadline, whenever a time changes, and when an event\'s scores come in, even when the app is closed.';
   if (!canNotify) return card(h('p', { class: 'muted' }, onApple ? `${what} On an iPhone or iPad, first add this app to your Home Screen: tap Share, then Add to Home Screen. Open it from there and come back to this page.` : 'This browser cannot show notifications. Open the app in Chrome, Edge, Firefox or Safari.'), later && h('div', { class: 'btns' }, later));
   if (!on) return card(h('p', { class: 'muted' }, what), h('div', { class: 'btns' }, h('button', { class: 'btn main', disabled: alertsBusy, onclick: turnOnAlerts }, alertsBusy ? 'Turning on…' : 'Turn on notifications'), later));
   return card(h('p', { class: 'muted' }, mine.size && !alerts.all ? 'For the events you are in.' : 'For the whole contingent.'),
     h('div', { class: 'btns' }, mine.size ? [toggle('My events', !alerts.all, () => alertsFor(false)), toggle('Whole contingent', alerts.all, () => alertsFor(true))] : null,
       h('button', { class: 'btn plain', disabled: alertsBusy, onclick: () => alertsStep(turnOffAlerts) }, 'Turn off')));
 }
-/** Opens the event a notification was about. */
+/** Opens the event, or the leaderboard, that a notification was about. */
 let wantOpen = new URLSearchParams(location.search).get('open');
 function openWanted() {
   if (!wantOpen || !view || signedOut || picks) return;
   const id = wantOpen; wantOpen = null;
   const rest = new URLSearchParams(location.search); rest.delete('open');
   history.replaceState(null, '', `${location.pathname}${rest.size ? `?${rest}` : ''}${location.hash}`);
-  show(id);
+  if (!id.startsWith('board:')) return show(id);
+  if (sheet.open) sheet.close();
+  tab = 'board'; history.replaceState(null, '', `${location.search}#board`); pickBoard(id.slice(6)); loadBoard();
 }
 if (canNotify) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.open) { wantOpen = e.data.open; openWanted(); } });
 

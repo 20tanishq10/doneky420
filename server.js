@@ -25,8 +25,8 @@ const eventNames = new Set([...schedule.sessions.map((s) => s.name), ...schedule
 const store = await openStore({ databaseUrl: DATABASE_URL, file: STATE_FILE });
 if (!store.get().secret) await store.change((doc) => { doc.secret = randomBytes(32).toString('hex'); });
 if (loadSlots(structuredClone(store.get()), ourSlots.slots)) await store.change((doc) => { loadSlots(doc, ourSlots.slots); });
-const notifier = await startNotifier({ store, sessions: schedule.sessions, deadlines: schedule.deadlines, contact: RENDER_EXTERNAL_URL ?? 'https://iicm-schedule.onrender.com' });
-const leaderboard = startLeaderboard({ url: process.env.LEADERBOARD_CSV });
+const notifier = await startNotifier({ store, team: TEAM_NAME, sessions: schedule.sessions, deadlines: schedule.deadlines, contact: RENDER_EXTERNAL_URL ?? 'https://iicm-schedule.onrender.com' });
+const leaderboard = startLeaderboard({ url: process.env.LEADERBOARD_CSV, onRead: (board) => notifier.scored(board) });
 // A free Render server sleeps after 15 quiet minutes and would miss reminders, so it visits itself until the festival ends.
 if (RENDER_EXTERNAL_URL) {
   const over = Math.max(...schedule.sessions.map((s) => s.end));
@@ -271,7 +271,7 @@ async function handle(req, res) {
     if (!device) throw new Refused(400, 'This browser cannot receive notifications from the app.');
     const id = deviceId(device.endpoint), person = viewer.person ? viewer.id : null;
     if (b.first) {
-      try { await notifier.deliver(device, { title: 'Notifications are on', body: 'You will hear from us 1 hour and 15 minutes before each slot, and when a time changes.', tag: 'welcome' }, 600); }
+      try { await notifier.deliver(device, { title: 'Notifications are on', body: 'You will hear from us 1 hour and 15 minutes before each slot, when a time changes, and when our scores come in.', tag: 'welcome' }, 600); }
       catch (e) { console.error('first notification:', e.statusCode ?? e.message); throw new Refused(502, 'Your phone\'s notification service did not accept this. Please try again.'); }
     }
     const next = { ...device, person, all: b.all === true }, old = store.get().devices[id];

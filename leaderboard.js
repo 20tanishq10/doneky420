@@ -43,14 +43,15 @@ export function readBoard(csv) {
   return { boards: boards.map(({ col, ...b }) => b), iits };
 }
 
-export function startLeaderboard({ url = SHEET, every = 60_000, get = fetch } = {}) {
+export function startLeaderboard({ url = SHEET, every = 60_000, get = fetch, onRead } = {}) {
   let board = null, checked = null, failing = false;
   async function check() {
     try {
       const r = await get(url, { signal: AbortSignal.timeout(15_000) });
       if (!r.ok || !/text\/csv/.test(r.headers.get('content-type') ?? '')) throw new Error(`the sheet did not open (${r.status}). Is it still shared with anyone who has the link?`);
       board = readBoard(await r.text()); checked = Date.now(); failing = false;
-    } catch (e) { if (!failing) console.error('leaderboard:', e.message); failing = true; }
+    } catch (e) { if (!failing) console.error('leaderboard:', e.message); failing = true; return; }
+    try { await onRead?.(board); } catch (e) { console.error('results:', e.message); }
   }
   const first = check();
   let busy = false;
