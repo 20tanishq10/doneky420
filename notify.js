@@ -108,11 +108,9 @@ export async function startNotifier({ store, sessions, deadlines = [], contact, 
     if (!take(structuredClone(store.get())) && store.get().scores) return;
     const news = await store.change(take);
     if (!news) return;
-    // One notification per device, covering just the results it should hear about.
-    const doc = store.get(), wanted = new Map();
-    for (const e of news.events) for (const d of devicesFor(doc, e.event)) (wanted.get(d) ?? wanted.set(d, []).get(d)).push(e);
-    const groups = Map.groupBy(wanted, ([, events]) => events.map((e) => e.name).join('|'));
-    await Promise.all([...groups.values()].map((g) => tell(g.map(([d]) => d), resultMessage(g[0][1], news.overall), 12 * HOUR / 1000)));
+    // Results go to everyone with notifications on, whichever events they are in.
+    const { devices, people } = store.get();
+    await tell(Object.values(devices).filter((d) => d.person === null || people[d.person]), resultMessage(news.events, news.overall), 12 * HOUR / 1000);
   }
 
   let busy = false;

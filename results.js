@@ -31,7 +31,7 @@ export function takeResults(doc, board, team, settled) {
     if (b.kind !== 'event' || !(first || settled.has(b.name))) continue;
     const s = standings(board, b.id, team), was = scores.events[b.name];
     if (s.state !== 'ranked' || (was && same(was, s.ours))) continue;
-    events.push({ id: b.id, name: b.name, event: b.name.split(',')[0], ours: keep(s.ours), was: was ?? null, top: s.top, leaders: s.leaders.map((r) => r.name) });
+    events.push({ id: b.id, name: b.name, ours: keep(s.ours), was: was ?? null, top: s.top, leaders: s.leaders.map((r) => r.name) });
   }
   if (!first && !events.length) return null;
   const news = { events, overall: overall.state === 'ranked' ? { ours: keep(overall.ours), was: scores.overall } : null };

@@ -21,12 +21,12 @@ async function setup(scores) {
 }
 const early = { Mime: [10, 30, 20, 0] }, band = { ...early, Band: [24, 5, 18, 0] };
 
-test('scores are announced once they settle, to the right people, with the overall change', async () => {
+test('scores are announced once they settle, to everyone, with the overall change', async () => {
   const s = await setup(), t = 1e9;
   await s.n.scored(board(early), t); await s.n.scored(board(early), t + 10 * MIN); assert.deepEqual(s.sent, [], 'what is already there is only remembered');
   await s.n.scored(board({ ...early, Band: [24, 0, 0, 0] }), t + 11 * MIN); await s.n.scored(board(band), t + 12 * MIN); await s.n.scored(board(band), t + 14 * MIN); assert.deepEqual(s.sent, [], 'still being filled in');
   await s.n.scored(board(band), t + 15 * MIN);
-  const got = s.take(); assert.deepEqual(got.map((m) => m.to).sort(), ['bandfalse', 'leadfalse', 'mimetrue']);
+  const got = s.take(); assert.deepEqual(got.map((m) => m.to).sort(), ['apdfalse', 'bandfalse', 'leadfalse', 'mimefalse', 'mimetrue']);
   assert.deepEqual([got[0].title, got[0].body, got[0].open, got[0].ttl], ['Band: we are 1st', '24 points\nOverall: 3rd, same as before · 34 points (+24)', 'board:Cup/Band', 43200]);
   const saves = s.saves(); for (let i = 16; i < 40; i++) await s.n.scored(board(band), t + i * MIN); assert.deepEqual(s.sent, []); assert.equal(s.saves(), saves, 'nothing is written while nothing changes');
   const again = await s.start(); await again.scored(board(band), t + 41 * MIN); await again.scored(board(band), t + 50 * MIN); assert.deepEqual(s.sent, [], 'a restart repeats nothing');
@@ -46,7 +46,7 @@ test('several results at once make one notification for each device', async () =
   const s = await setup(), t = 1e9; await s.n.scored(board({}), t);
   const all = { ...band, 'APD, teams': [0, 9, 9, 9] }; await s.n.scored(board(all), t + MIN); await s.n.scored(board(all), t + 4 * MIN);
   const to = Object.fromEntries(s.sent.map((m) => [m.to, m])); assert.equal(s.sent.length, 5);
-  assert.equal(to.apdfalse.title, 'APD, teams: no points'); assert.equal(to.mimefalse.title, 'Mime: we are 3rd');
+  assert.equal(new Set(s.sent.map((m) => m.body)).size, 1);
   assert.equal(to.leadfalse.title, 'Scores are in for 3 events'); assert.equal(to.leadfalse.open, 'board:overall');
   assert.equal(to.leadfalse.body, 'Band: 1st, 24 points\nMime: 3rd, 10 points\nAPD, teams: no points\nOverall: 3rd · 34 points');
 });

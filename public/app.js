@@ -170,7 +170,7 @@ function alertsCard(top) {
   const what = 'An alert 1 hour and 15 minutes before each slot, 3 hours and 1 hour before each submission deadline, whenever a time changes, and when an event\'s scores come in, even when the app is closed.';
   if (!canNotify) return card(h('p', { class: 'muted' }, onApple ? `${what} On an iPhone or iPad, first add this app to your Home Screen: tap Share, then Add to Home Screen. Open it from there and come back to this page.` : 'This browser cannot show notifications. Open the app in Chrome, Edge, Firefox or Safari.'), later && h('div', { class: 'btns' }, later));
   if (!on) return card(h('p', { class: 'muted' }, what), h('div', { class: 'btns' }, h('button', { class: 'btn main', disabled: alertsBusy, onclick: turnOnAlerts }, alertsBusy ? 'Turning on…' : 'Turn on notifications'), later));
-  return card(h('p', { class: 'muted' }, mine.size && !alerts.all ? 'For the events you are in.' : 'For the whole contingent.'),
+  return card(h('p', { class: 'muted' }, mine.size && !alerts.all ? 'For the events you are in, plus every event\'s scores.' : 'For the whole contingent.'),
     h('div', { class: 'btns' }, mine.size ? [toggle('My events', !alerts.all, () => alertsFor(false)), toggle('Whole contingent', alerts.all, () => alertsFor(true))] : null,
       h('button', { class: 'btn plain', disabled: alertsBusy, onclick: () => alertsStep(turnOffAlerts) }, 'Turn off')));
 }
