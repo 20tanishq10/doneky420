@@ -229,6 +229,18 @@ function slotRow(slot) {
 const toggle = (label, on, act) => h('button', { class: 'btn', 'aria-pressed': String(on), onclick: act }, label);
 
 // ---------- Now ----------
+/** Submissions and theme releases still ahead, for my events or for everyone. */
+function deadlines(t) {
+  const ahead = schedule.deadlines.filter((d) => d.at >= t).sort((a, b) => a.at - b.at);
+  const list = ahead.filter((d) => scope === 'all' || mine.has(d.event));
+  const music = view.sessions.some((s) => s.group === 'Music' && s.kind === 'event' && s.end > t && (scope === 'all' || mine.has(s.name)));
+  if (!ahead.length && !music) return null;
+  return h('section', {}, h('h2', {}, 'Deadlines'), list.length ? h('ul', { class: 'list' }, list.map((d) => h('li', {}, h('div', { class: 'row', style: { gridTemplateColumns: '1fr auto' } },
+    h('span', { class: 'what' }, d.event), h('span', { class: `left${d.kind === 'due' && d.at - t < 24 * HOUR ? ' late' : ''}` }, ticking(d.at)),
+    h('span', { class: 'small muted', style: { gridColumn: '1 / -1' } }, `${d.what} · ${weekday(d.at)}, ${date(d.at)}, ${d.eod ? 'end of day' : clock(d.at)}${dayOf(d.at) !== dayOf(d.at + 4 * HOUR) ? ` (${weekday(d.at - 4 * HOUR)} night)` : ''}`)))))
+    : h('p', { class: 'empty' }, !ahead.length ? 'All submission deadlines have passed.' : `None left for your events. Choose Whole contingent to see all ${ahead.length}.`),
+    music ? h('p', { class: 'small', style: { marginTop: '10px' } }, 'Every music event: send the setlist, and a lyrics sheet if you have one, at least 1 hour before the event.') : null);
+}
 function drawNow() {
   const t = now();
   const pool = scope === 'mine' ? mySlots() : view.slots;
@@ -242,10 +254,10 @@ function drawNow() {
   const change = () => h('button', { class: 'btn', onclick: () => { picks = new Set(mine); render(); scrollTo(0, 0); } }, mine.size ? 'Change my events' : 'Choose my events');
   if (me && !mine.size) out.push(h('section', {}, h('p', { class: 'muted', style: { marginBottom: '10px' } }, 'You have no events. Choose them to see your own times and clash warnings here.'), change()));
   const rest = next.slice(1);
-  if (rest.length) {
-    const byDay = Map.groupBy(rest, (s) => dayOf(s.start));
-    for (const [d, list] of byDay) out.push(h('section', {}, h('h2', {}, d === dayOf(t) ? 'After that, today' : `${weekday(list[0].start)}, ${date(list[0].start)}`), h('ul', { class: 'list' }, list.map(slotRow))));
-  }
+  const today = rest.filter((s) => dayOf(s.start) === dayOf(t));
+  if (today.length) out.push(h('section', {}, h('h2', {}, 'After that, today'), h('ul', { class: 'list' }, today.map(slotRow))));
+  out.push(deadlines(t));
+  for (const list of Map.groupBy(rest.filter((s) => !today.includes(s)), (s) => dayOf(s.start)).values()) out.push(h('section', {}, h('h2', {}, `${weekday(list[0].start)}, ${date(list[0].start)}`), h('ul', { class: 'list' }, list.map(slotRow))));
   const open = view.sessions.filter((s) => s.start <= t && s.end > t && s.status === 'on' && (scope === 'all' || mine.has(s.name)));
   const soon = view.sessions.filter((s) => s.start > t && s.status === 'on' && s.kind !== 'practice' && (scope === 'all' || mine.has(s.name))).slice(0, 5);
   if (open.length) out.push(h('section', {}, h('h2', {}, 'Events running now'), sessionList(open, (s) => `till ${clock(s.end)}`)));
