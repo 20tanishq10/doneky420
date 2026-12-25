@@ -46,3 +46,8 @@ test('typed times land on the right date, including after midnight', () => {
 });
 test('days run 4 am to 4 am', () => { assert.equal(dayOf(t('2026-12-25T08:00')), 0); assert.equal(dayOf(t('2026-12-27T02:00')), 1); assert.equal(dayOf(t('2026-12-27T04:00')), 2); });
 test('clock text', () => { assert.equal(clock(t('2026-12-25T00:05')), '12:05 am'); assert.equal(clock(t('2026-12-25T12:00')), '12:00 pm'); assert.equal(clock(t('2026-12-25T17:30')), '5:30 pm'); });
+test('every style block is closed, so no rule is trapped inside a phone-only one', () => {
+  const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  let depth = 0; for (const c of css) { if (c === '{') depth++; else if (c === '}') depth--; assert.ok(depth >= 0); }
+  assert.equal(depth, 0);
+});

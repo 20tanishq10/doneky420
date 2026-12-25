@@ -85,7 +85,6 @@ textarea { min-height: 130px; } label.field { display: block; font-size: 14px; f
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 16px; }
 .warn { background: var(--surface); border-left: 5px solid var(--late); padding: 10px 12px; margin: 8px 0; } .warn.tight { border-color: var(--ours); }
 .err { color: var(--late); font-weight: 600; margin-top: 8px; } .err:empty { display: none; }
-@media (max-width: 480px) { 
 .door { max-width: 460px; margin: 0 auto; padding-top: 36px; } .door h1 { margin-bottom: 8px; }
 .signin { display: grid; gap: 16px; margin-top: 20px; max-width: 420px; } .signin .btn { min-height: 48px; } .signin .err { margin: 0; }
 .pick { display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center; min-height: 52px; padding: 8px var(--pad); font-weight: 600; cursor: pointer; }
